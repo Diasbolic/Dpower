@@ -536,7 +536,7 @@ legend{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:1.
       <div style="font-weight:700;margin-bottom:6px;text-align:center;">☁️ Modo online (Google Drive) — funciona também no telemóvel</div>
       <input id="g-client" placeholder="ID de cliente Google (termina em .apps.googleusercontent.com)" style="width:100%;padding:9px;border:1px solid #ccc;border-radius:6px;margin-bottom:6px;font-size:12px;">
       <input id="g-pasta" placeholder="Nome da pasta no Drive" style="width:100%;padding:9px;border:1px solid #ccc;border-radius:6px;margin-bottom:8px;font-size:12px;">
-      <div style="text-align:center;"><button class="btn" id="btn-google" style="padding:11px 22px;">☁️ Entrar com Google</button></div>
+      <div style="text-align:center;"><button class="btn" id="btn-google" style="padding:11px 22px;">☁️ Entrar com Google</button><div style="margin-top:8px;font-size:12px;"><a href="#" id="g-trocar" class="hide">Trocar de conta Google</a> <a href="#" id="g-opcoes" class="hide" style="margin-left:12px;">Opções (ID / pasta)</a></div></div>
       <div id="g-status" class="hint" style="text-align:center;margin-top:6px;"></div>
     </div>
     <div class="warn">⚠️ Precisas de usar o <b>Google Chrome</b> ou <b>Microsoft Edge</b>. Para escolheres uma pasta do Google Drive, tens de ter a app <b>Google Drive para computador</b> instalada (para o Drive aparecer como uma pasta normal no teu computador). O Safari e o Firefox não suportam este tipo de acesso a pastas. Se preferires usar outra pasta (não sincronizada), podes escolher qualquer uma na mesma — e podes sempre mudar mais tarde em <b>Definições</b>.</div>
@@ -772,15 +772,15 @@ function carregarGIS(){
     document.head.appendChild(s);
   });
 }
-async function pedirTokenDrive(prompt){
+async function pedirTokenDrive(prompt, hint){
   await carregarGIS();
   return new Promise((resolve,reject)=>{
     const client = google.accounts.oauth2.initTokenClient({
-      client_id: getClientId(), scope: 'https://www.googleapis.com/auth/drive', prompt: prompt||'',
+      client_id: getClientId(), scope: 'https://www.googleapis.com/auth/drive', prompt: prompt||'', ...(hint ? {hint} : {}),
       callback: r=>{ if (r.error) reject(new Error(r.error_description||r.error)); else { driveToken = r.access_token; driveTokenExp = Date.now() + ((r.expires_in||3600)-90)*1000; resolve(); } },
       error_callback: e=>reject(new Error('Login Google cancelado ('+(e&&e.type||'erro')+')'))
     });
-    client.requestAccessToken({prompt: prompt||''});
+    client.requestAccessToken({prompt: prompt||'', ...(hint ? {hint} : {})});
   });
 }
 /* o token dura ~1h; renovar precisa de um clique (os navegadores bloqueiam janelas sem clique) */
@@ -793,7 +793,7 @@ function garantirToken(){
     div.innerHTML = '<div style="background:#fff;border-radius:12px;padding:24px;max-width:340px;text-align:center;font-family:sans-serif;"><h3 style="margin-top:0;">Sessão Google expirada</h3><p style="font-size:14px;color:#555;">Clica para renovar o acesso ao Drive e continuar (não perdes nada).</p><button id="renovar-g" style="background:#E8590C;color:#fff;border:0;border-radius:8px;padding:12px 22px;font-size:15px;font-weight:700;cursor:pointer;">☁️ Renovar sessão</button><p id="renovar-msg" style="color:#c00;font-size:12px;"></p></div>';
     document.body.appendChild(div);
     div.querySelector('#renovar-g').onclick = async ()=>{
-      try{ await pedirTokenDrive(''); div.remove(); _renovacaoToken = null; resolve(); }
+      try{ await pedirTokenDrive('', lsGet('gConta')||''); div.remove(); _renovacaoToken = null; resolve(); }
       catch(e){ div.querySelector('#renovar-msg').textContent = e.message; }
     };
   });
@@ -903,14 +903,17 @@ async function abrirRaizDrive(){
   if (!f) f = await driveJSON(`${DRIVE_API}/files?fields=id,name`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name:nome, mimeType: MIME_PASTA})});
   return new DriveDir(f.id, nome);
 }
-async function entrarComGoogle(){
+async function entrarComGoogle(trocar){
+  if (trocar === true){ lsSet('gConta',''); }
   const cid = document.getElementById('g-client').value.trim();
   if (cid && /\.apps\.googleusercontent\.com$/.test(cid)) lsSet('gClientId', cid);
   lsSet('gPasta', document.getElementById('g-pasta').value.trim());
   if (!getClientId()){ toast('Cola primeiro o "ID de cliente" do Google (ver guia)', true); return; }
   const st = document.getElementById('g-status'); st.textContent = 'A ligar ao Google...';
   try{
-    await pedirTokenDrive('select_account');
+    const contaLembrada = lsGet('gConta') || '';
+    await pedirTokenDrive(contaLembrada ? '' : 'select_account', contaLembrada);
+    try{ const u = await driveJSON(`${DRIVE_API}/about?fields=user(emailAddress)`); if (u && u.user && u.user.emailAddress) lsSet('gConta', u.user.emailAddress); }catch(e){}
     st.textContent = 'A abrir a pasta do Drive...';
     dirHandle = await abrirRaizDrive();
     modoDrive = true; lsSet('modo','drive');
@@ -922,6 +925,16 @@ function mostrarOpcaoGoogle(){
   box.classList.remove('hide');
   document.getElementById('g-client').value = getClientId();
   document.getElementById('g-pasta').value = lsGet('gPasta') || 'Gestão';
+  const conta = lsGet('gConta');
+  const btn = document.getElementById('btn-google');
+  if (conta){
+    btn.textContent = '☁️ Continuar como ' + conta;
+    btn.classList.add('orange');
+    document.getElementById('g-client').style.display = 'none';
+    document.getElementById('g-pasta').style.display = 'none';
+    document.getElementById('g-trocar').classList.remove('hide');
+    document.getElementById('g-opcoes').classList.remove('hide');
+  }
 }
 
 /* ---------- versões, fusão de alterações (vários PCs/telemóveis) e atualização automática ---------- */
@@ -1330,7 +1343,9 @@ document.getElementById('btn-pick-folder').addEventListener('click', async () =>
   if (ok) iniciarApp();
 });
 
-document.getElementById('btn-google').addEventListener('click', entrarComGoogle);
+document.getElementById('btn-google').addEventListener('click', ()=>entrarComGoogle());
+document.getElementById('g-trocar').addEventListener('click', (e)=>{ e.preventDefault(); entrarComGoogle(true); });
+document.getElementById('g-opcoes').addEventListener('click', (e)=>{ e.preventDefault(); ['g-client','g-pasta'].forEach(i=>{ const el=document.getElementById(i); el.style.display = el.style.display==='none' ? '' : 'none'; }); });
 document.getElementById('btn-login').addEventListener('click', tentarLogin);
 document.getElementById('login-pass').addEventListener('keydown', (e)=>{ if (e.key === 'Enter') tentarLogin(); });
 document.getElementById('login-user').addEventListener('keydown', (e)=>{ if (e.key === 'Enter') document.getElementById('login-pass').focus(); });
