@@ -1402,21 +1402,37 @@ let marcaLogosCache = {};
 function slugMarca(nome){
   return (nome||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'');
 }
-async function carregarLogosMarcas(){
-  try{
-    const dados = await getDadosDir();
-    let marcasDir;
-    try{ marcasDir = await dados.getDirectoryHandle('marcas'); }
-    catch(e){ marcasDir = await dados.getDirectoryHandle('marcas', {create:true}); return; }
-    marcaLogosCache = {};
-    for await (const [name, handle] of marcasDir.entries()){
-      if (handle.kind !== 'file') continue;
-      if (!/\.(png|jpg|jpeg|svg|webp)$/i.test(name)) continue;
-      const file = await handle.getFile();
-      const slug = slugMarca(name.replace(/\.[^.]+$/,''));
-      marcaLogosCache[slug] = URL.createObjectURL(file);
-    }
-  }catch(e){ /* sem acesso à pasta — ignora, usa emblemas genéricos */ }
+let _logosMarcasP = null;
+function carregarLogosMarcas(){
+  if (_logosMarcasP) return _logosMarcasP;
+  _logosMarcasP = (async()=>{
+    try{
+      const dados = await getDadosDir();
+      let marcasDir;
+      try{ marcasDir = await dados.getDirectoryHandle('marcas'); }
+      catch(e){ marcasDir = await dados.getDirectoryHandle('marcas', {create:true}); return; }
+      const lista = [];
+      for await (const [name, handle] of marcasDir.entries()){
+        if (handle.kind !== 'file') continue;
+        if (!/\.(png|jpg|jpeg|svg|webp)$/i.test(name)) continue;
+        lista.push([name, handle]);
+      }
+      const novo = {};
+      let i = 0;
+      const worker = async()=>{
+        while (i < lista.length){
+          const [name, handle] = lista[i++];
+          try{
+            const file = await handle.getFile();
+            novo[slugMarca(name.replace(/\.[^.]+$/,''))] = URL.createObjectURL(file);
+          }catch(e){}
+        }
+      };
+      await Promise.all(Array.from({length: Math.min(6, lista.length)}, worker));
+      marcaLogosCache = novo;
+    }catch(e){ /* sem acesso à pasta — ignora, usa emblemas genéricos */ }
+  })();
+  return _logosMarcasP;
 }
 function iconeMarca(marca){
   const nome = (marca||'').trim();
@@ -1611,8 +1627,8 @@ function renderDashboard(view){
   `;
   bindRowLinks(view);
 }
-function rowOS(o){
-  const c = clienteById(o.clienteId), v = viaturaById(o.viaturaId);
+function rowOS(o, mc, mv){
+  const c = (mc instanceof Map) ? mc.get(o.clienteId) : clienteById(o.clienteId), v = (mv instanceof Map) ? mv.get(o.viaturaId) : viaturaById(o.viaturaId);
   const temPendente = (o.pedidosMaterial||[]).some(p=>p.estado==='Pendente');
   return `<tr class="row-link" data-goto="#os/${o.id}">
     <td><span class="os-badge">OS ${o.id}</span>${(o.alertasMaterial||[]).length ? ' <span title="Verificar valores de material (fatura ≠ OS)" style="color:var(--red);">⚠️</span>' : ''}${o.faturado==='Sim' ? ` <span title="Faturada — série ${esc(fatSerieLabel(o))}${o.fatNumero?' · Fatura '+esc(o.fatNumero):''}" style="font-size:10px;font-weight:700;color:#2e7d32;">🧾 ${esc(fatSerieLabel(o))}</span>` : ''}${temPendente ? ' <span title="Pedido de material pendente">🕓</span>' : ''}</td>
@@ -1760,8 +1776,8 @@ async function renderViaturas(view){
       </table>
     </div>
   `;
-  await carregarLogosMarcas();
   atualizarViaturasLista(view);
+  carregarLogosMarcas().then(()=>{ if (document.getElementById('viaturas-tbody') && view.isConnected) atualizarViaturasLista(view); });
   document.getElementById('btn-nova-viatura').addEventListener('click', ()=> abrirModalViatura());
   document.getElementById('search-viaturas').addEventListener('input', ()=> atualizarViaturasLista(view));
 }
@@ -1878,8 +1894,10 @@ function abrirModalViatura(id){
 /* =========================================================
    LISTA DE ORDENS DE SERVIÇO
    ========================================================= */
+let ordensLimite = 150;
 function ordensListaHTML(filtro){
   let list = DB.ordens.slice();
+  const mc = new Map(DB.clientes.map(c=>[c.id,c])), mv = new Map(DB.viaturas.map(v=>[v.id,v]));
   if (currentUser && !currentUser.isAdmin) list = list.filter(o=>o.tecnicoId===currentUser.id);
   if (filtro.estado) list = list.filter(o=>o.estado===filtro.estado);
   if (filtro.fat === 'Sim') list = list.filter(o=>o.faturado==='Sim');
@@ -1887,18 +1905,28 @@ function ordensListaHTML(filtro){
   if (filtro.texto){
     const t = filtro.texto.toLowerCase();
     list = list.filter(o=>{
-      const c = clienteById(o.clienteId), v = viaturaById(o.viaturaId);
-      return String(o.id).includes(t) || (c&&c.nome.toLowerCase().includes(t)) || (v&&v.matricula.toLowerCase().includes(t)) || (o.clienteNomeLivre||'').toLowerCase().includes(t) || (o.matriculaLivre||'').toLowerCase().includes(t);
+      const c = mc.get(o.clienteId), v = mv.get(o.viaturaId);
+      return String(o.id).includes(t) || (c&&(c.nome||'').toLowerCase().includes(t)) || (v&&(v.matricula||'').toLowerCase().includes(t)) || (o.clienteNomeLivre||'').toLowerCase().includes(t) || (o.matriculaLivre||'').toLowerCase().includes(t);
     });
   }
   list.sort((a,b)=>b.id-a.id);
-  return list.length ? list.map(rowOS).join('') : `<tr class="empty-row"><td colspan="6">Nenhuma ordem de serviço encontrada.</td></tr>`;
+  if (!list.length) return `<tr class="empty-row"><td colspan="6">Nenhuma ordem de serviço encontrada.</td></tr>`;
+  const vis = list.slice(0, ordensLimite);
+  let html = vis.map(o=>rowOS(o, mc, mv)).join('');
+  if (list.length > vis.length){
+    html += `<tr class="empty-row"><td colspan="6" style="text-align:center;padding:14px;"><button class="btn" id="btn-mais-os">Mostrar mais (${list.length-vis.length} restantes)</button> <button class="btn ghost" id="btn-todas-os">Mostrar todas</button></td></tr>`;
+  }
+  return html;
 }
 function atualizarOrdensLista(view){
   const filtro = {estado: document.getElementById('filter-estado').value, texto: document.getElementById('search-os').value, fat: (document.getElementById('filter-fat')||{}).value||''};
   const tbody = document.getElementById('ordens-tbody');
+  if (!tbody) return;
   tbody.innerHTML = ordensListaHTML(filtro);
   bindRowLinks(view);
+  const mais = document.getElementById('btn-mais-os'), todas = document.getElementById('btn-todas-os');
+  if (mais) mais.addEventListener('click', ()=>{ ordensLimite += 300; atualizarOrdensLista(view); });
+  if (todas) todas.addEventListener('click', ()=>{ ordensLimite = 1e9; atualizarOrdensLista(view); });
 }
 function abrirModalConcluidasEntregues(aoConcluir){
   const excl = '2070, 2069, 2056';
@@ -1944,12 +1972,14 @@ async function renderOrdens(view){
       </table>
     </div>
   `;
-  await carregarLogosMarcas();
+  ordensLimite = 150;
   atualizarOrdensLista(view);
+  carregarLogosMarcas().then(()=>{ if (document.getElementById('ordens-tbody') && view.isConnected) atualizarOrdensLista(view); });
   document.getElementById('btn-conc-ent').addEventListener('click', ()=>abrirModalConcluidasEntregues(()=>atualizarOrdensLista(view)));
-  document.getElementById('search-os').addEventListener('input', ()=> atualizarOrdensLista(view));
-  document.getElementById('filter-estado').addEventListener('change', ()=> atualizarOrdensLista(view));
-  document.getElementById('filter-fat').addEventListener('change', ()=> atualizarOrdensLista(view));
+  let _tpOS = null;
+  document.getElementById('search-os').addEventListener('input', ()=>{ clearTimeout(_tpOS); _tpOS = setTimeout(()=>{ ordensLimite = 150; atualizarOrdensLista(view); }, 150); });
+  document.getElementById('filter-estado').addEventListener('change', ()=>{ ordensLimite = 150; atualizarOrdensLista(view); });
+  document.getElementById('filter-fat').addEventListener('change', ()=>{ ordensLimite = 150; atualizarOrdensLista(view); });
 }
 
 /* =========================================================
