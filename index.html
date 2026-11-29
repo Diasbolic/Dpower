@@ -2832,7 +2832,8 @@ async function renderOSDetail(view, id){
           <div class="field"><label>Valor a Pagar (€)</label><input id="e-valorpagar" value="${esc(o.valorPagar)}" ${o.valorAuto?'readonly style="background:#f4f5f6;"':''}>
             <label style="display:flex;align-items:center;gap:6px;font-weight:500;text-transform:none;letter-spacing:0;font-size:12px;margin-top:5px;cursor:pointer;"><input type="checkbox" id="e-auto" ${o.valorAuto?'checked':''}> Calcular automaticamente a partir do material</label></div>
           <div class="field"><label>Valor Pago (€)</label><input id="e-valorpago" value="${esc(o.valorPago)}"></div>
-          <div class="field"><label>Conta bancária (recebimento)</label><select id="e-conta">${optionsContas(o.contaId)}</select></div>
+          <div class="field"><label>Método de pagamento <span class="req">*</span></label><select id="e-metodo"><option value="">— escolher —</option>${METODOS_PAG.map(m=>`<option ${o.metodoPag===m?'selected':''}>${m}</option>`).join('')}</select></div>
+          <div class="field"><label>Conta de destino <span class="req">*</span></label><select id="e-conta">${optionsContasMetodo(o.metodoPag, o.contaId)}</select></div>
           <div class="field"><label>Pago</label><select id="e-pago"><option ${o.pago==='Sim'?'selected':''}>Sim</option><option ${o.pago==='Não'?'selected':''}>Não</option><option ${o.pago==='Parcial'?'selected':''}>Parcial</option></select></div>
           <div class="field span-3"><label>Observações</label><textarea id="e-obs">${esc(o.obs)}</textarea></div>
         </div>
@@ -2908,6 +2909,10 @@ async function renderOSDetail(view, id){
     toast('Alterações guardadas');
   });
 
+  // método de pagamento -> contas permitidas
+  document.getElementById('e-metodo').addEventListener('change', e=>{
+    document.getElementById('e-conta').innerHTML = optionsContasMetodo(e.target.value, '');
+  });
   // guardar entrega/pagamento
   document.getElementById('e-auto').addEventListener('change', e=>{
     const inp = document.getElementById('e-valorpagar');
@@ -2923,8 +2928,12 @@ async function renderOSDetail(view, id){
     o.nDocumento = document.getElementById('e-doc').value.trim();
     o.valorAuto = document.getElementById('e-auto').checked;
     if (o.valorAuto) recalcValorPagar(o); else o.valorPagar = document.getElementById('e-valorpagar').value.trim();
-    o.valorPago = document.getElementById('e-valorpago').value.trim();
-    o.contaId = document.getElementById('e-conta').value;
+    const _vp = document.getElementById('e-valorpago').value.trim();
+    const _met = document.getElementById('e-metodo').value, _cta = document.getElementById('e-conta').value;
+    if ((numVal(_vp)>0 || document.getElementById('e-pago').value!=='Não') && !_met){ toast('Escolhe o método de pagamento (obrigatório)', true); document.getElementById('e-metodo').focus(); return; }
+    if (_met && !_cta){ toast('Escolhe a conta de destino do pagamento', true); document.getElementById('e-conta').focus(); return; }
+    o.valorPago = _vp; o.metodoPag = _met;
+    o.contaId = _cta;
     o.pago = document.getElementById('e-pago').value;
     o.obs = document.getElementById('e-obs').value.trim();
     await saveOrdens();
@@ -5717,11 +5726,13 @@ function renderGestaoFinanceira(view){
   view.innerHTML = `
     <div class="page-head">
       <div><div class="eyebrow">Financeiro</div><h1>Gestão Financeira</h1></div>
-      <button class="btn orange" id="btn-nova-despesa">+ Nova Despesa</button>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn ghost" id="btn-fin-modo"></button><button class="btn orange" id="btn-nova-despesa">+ Nova Despesa</button></div>
     </div>
     <div class="kpis" id="financas-kpis"></div>
 
     <div class="tabs">
+      <button class="tab-btn" data-tab="fin-simples" data-modo="simples">📊 Resumo</button>
+      <button class="tab-btn" data-tab="fin-contas" data-modo="simples">🏦 Contas</button>
       <button class="tab-btn active" data-tab="fin-fluxo">Fluxo de Caixa</button>
       <button class="tab-btn" data-tab="fin-despesas">Despesas</button>
       <button class="tab-btn" data-tab="fin-lucro">Lucro com Material</button>
@@ -5729,6 +5740,9 @@ function renderGestaoFinanceira(view){
       <button class="tab-btn" data-tab="fin-fat">Faturação</button>
       <button class="tab-btn" data-tab="fin-analise">Análise</button>
     </div>
+
+    <div class="tabpanel" id="tab-fin-simples"><div id="fin-simples-conteudo"></div></div>
+    <div class="tabpanel" id="tab-fin-contas"><div id="fin-contas-conteudo"></div></div>
 
     <div class="tabpanel active" id="tab-fin-fluxo">
       <div class="page-head" style="margin-bottom:10px;">
@@ -5789,11 +5803,81 @@ function renderGestaoFinanceira(view){
       btn.classList.add('active');
       document.getElementById('tab-'+btn.dataset.tab).classList.add('active');
       if (btn.dataset.tab === 'fin-rel') renderRelatorios();
+      if (btn.dataset.tab === 'fin-contas') renderFinContas();
+      if (btn.dataset.tab === 'fin-simples') renderFinSimples();
     });
   });
+  const aplicarModoFin = ()=>{
+    const simples = lsGet('finModo')==='simples';
+    view.querySelectorAll('.tab-btn').forEach(b=>{ b.style.display = (simples && !b.dataset.modo && b.dataset.tab!=='fin-despesas') ? 'none' : ''; });
+    document.getElementById('btn-fin-modo').textContent = simples ? '🔎 Ver modo completo' : '✨ Ver modo simples';
+    const alvo = view.querySelector(`.tab-btn[data-tab="${simples?'fin-simples':'fin-fluxo'}"]`); if (alvo) alvo.click();
+  };
+  document.getElementById('btn-fin-modo').addEventListener('click', ()=>{ lsSet('finModo', lsGet('finModo')==='simples' ? 'completo' : 'simples'); aplicarModoFin(); });
+  aplicarModoFin();
   document.getElementById('btn-nova-despesa').addEventListener('click', ()=> abrirModalDespesa());
   document.getElementById('search-despesas').addEventListener('input', ()=> atualizarDespesasLista(view));
   document.getElementById('btn-print-fluxo').addEventListener('click', ()=> imprimirFluxoCaixa());
+}
+
+/* ---------- Gestão: Contas (valores reais) e Resumo simples ---------- */
+let _finCtaFiltro = {ano:String(new Date().getFullYear()), mes:''};
+function _noPeriodo(data, f){ if (!data) return false; if (data.slice(0,4)!==f.ano) return false; return !f.mes || data.slice(5,7)===f.mes; }
+function totaisContas(f){
+  return DB.contas.filter(c=>c.ativa!=='Não').map(c=>{
+    const mv = movimentosConta(c.id).filter(m=>_noPeriodo(m.data,f));
+    const ent = mv.filter(m=>m.valor>0).reduce((a,m)=>a+m.valor,0), sai = mv.filter(m=>m.valor<0).reduce((a,m)=>a-m.valor,0);
+    return {c, saldo:saldoConta(c), ent, sai, n:mv.length};
+  });
+}
+function renderFinContas(){
+  const el = document.getElementById('fin-contas-conteudo'); if (!el) return;
+  vizTipInit();
+  const f = _finCtaFiltro, t = totaisContas(f);
+  const totEnt = t.reduce((a,x)=>a+x.ent,0), totSai = t.reduce((a,x)=>a+x.sai,0), saldo = saldoTotalContas();
+  const semConta = DB.despesas.filter(d=>!d.contaId && _noPeriodo(d.data,f)).length + DB.ordens.filter(o=>numVal(o.valorPago)>0 && !o.contaId && _noPeriodo(o.dataEntrega||o.dataRececao,f)).length;
+  const ultimos = DB.contas.flatMap(c=>movimentosConta(c.id).filter(m=>_noPeriodo(m.data,f)).map(m=>({...m, conta:c.nome}))).sort((a,b)=>(b.data||'').localeCompare(a.data||'')).slice(0,15);
+  el.innerHTML = `
+    <div class="viz-toolbar"><div class="viz-filtros"><label>Período</label>
+      <select id="fc-ano">${anosDisponiveisRel().map(a=>`<option ${a===f.ano?'selected':''}>${a}</option>`).join('')}</select>
+      <select id="fc-mes"><option value="">Ano completo</option>${MESES_LONGO.map((m,i)=>{const v=String(i+1).padStart(2,'0'); return `<option value="${v}" ${f.mes===v?'selected':''}>${m}</option>`;}).join('')}</select></div>
+      <div style="display:flex;gap:8px;"><a class="btn ghost small" href="#bancos">Abrir Contas Bancárias</a><button class="btn ghost small" id="fc-print">🖨️ Imprimir relatório</button></div></div>
+    <div class="kpis">
+      ${kpiRel('blue', fmtMoney(saldo), 'Saldo real em contas', `${t.length} contas ativas`)}
+      ${kpiRel('green', fmtMoney(totEnt), 'Entradas no período', '')}
+      ${kpiRel('orange', fmtMoney(totSai), 'Saídas no período', '')}
+      ${kpiRel(totEnt-totSai>=0?'green':'amber', (totEnt-totSai>=0?'+':'−')+fmtMoney(Math.abs(totEnt-totSai)), 'Variação do período', '')}
+    </div>
+    ${semConta?`<div class="card" style="border-left:4px solid var(--orange);"><b>⚠️ ${semConta} registo(s) sem conta</b> neste período (despesas ou recebimentos de OS). Abre-os e escolhe a conta para o saldo ficar certo.</div>`:''}
+    <div class="card"><h3 style="margin-top:0;">Onde está o dinheiro</h3>${svgDonutDados(t.filter(x=>x.saldo>0).map(x=>({nome:x.c.nome, valor:x.saldo})).sort((a,b)=>b.valor-a.valor), 'Saldo total', fmtMoney(saldo))}</div>
+    <div class="card"><h3 style="margin-top:0;">Entradas por conta</h3>${htmlBarrasH(t.filter(x=>x.ent>0).sort((a,b)=>b.ent-a.ent).map(x=>({lbl:x.c.nome, v:x.ent, cor:VIZ_REC})))}
+      <h3>Saídas por conta</h3>${htmlBarrasH(t.filter(x=>x.sai>0).sort((a,b)=>b.sai-a.sai).map(x=>({lbl:x.c.nome, v:x.sai, cor:VIZ_DESP})))}</div>
+    <div class="card" style="padding:0;"><table><thead><tr><th>Conta</th><th style="text-align:right;">Entradas</th><th style="text-align:right;">Saídas</th><th style="text-align:right;">Saldo atual</th></tr></thead><tbody>
+      ${t.map(x=>`<tr><td>${x.c.saldoDefinido===false?'⚠️ ':''}${esc(x.c.nome)}</td><td style="text-align:right;">${fmtMoney(x.ent)}</td><td style="text-align:right;">${fmtMoney(x.sai)}</td><td style="text-align:right;font-weight:700;color:${x.saldo<0?'var(--red)':'inherit'};">${fmtMoney(x.saldo)}</td></tr>`).join('')}
+      <tr><td><b>Total</b></td><td style="text-align:right;"><b>${fmtMoney(totEnt)}</b></td><td style="text-align:right;"><b>${fmtMoney(totSai)}</b></td><td style="text-align:right;"><b>${fmtMoney(saldo)}</b></td></tr></tbody></table></div>
+    <div class="card"><h3 style="margin-top:0;">Últimos movimentos</h3><table><thead><tr><th>Data</th><th>Conta</th><th>Descrição</th><th style="text-align:right;">Valor</th></tr></thead><tbody>
+      ${ultimos.map(m=>`<tr><td>${fmtDate(m.data)}</td><td>${esc(m.conta)}</td><td>${esc(m.descricao)}</td><td style="text-align:right;font-weight:700;color:${m.valor<0?'var(--red)':'var(--green)'};">${m.valor<0?'- ':''}${fmtMoney(Math.abs(m.valor))}</td></tr>`).join('')||'<tr class="empty-row"><td colspan="4">Sem movimentos neste período.</td></tr>'}</tbody></table></div>`;
+  document.getElementById('fc-ano').onchange = e=>{ _finCtaFiltro.ano = e.target.value; renderFinContas(); };
+  document.getElementById('fc-mes').onchange = e=>{ _finCtaFiltro.mes = e.target.value; renderFinContas(); };
+  document.getElementById('fc-print').onclick = ()=> imprimir(`<div style="font-family:Arial;padding:20px;"><h2>DPOWER — Relatório de Contas (${f.mes?MESES_LONGO[parseInt(f.mes)-1]+' de ':''}${f.ano})</h2>${el.querySelector('table').outerHTML}<h3>Últimos movimentos</h3>${el.querySelectorAll('table')[1].outerHTML}</div>`);
+}
+function renderFinSimples(){
+  const el = document.getElementById('fin-simples-conteudo'); if (!el) return;
+  vizTipInit();
+  const ano = String(new Date().getFullYear()), f = {ano, mes:String(new Date().getMonth()+1).padStart(2,'0')};
+  const rec = DB.ordens.reduce((a,o)=>_noPeriodo(o.dataEntrega||o.dataRececao,f)?a+numVal(o.valorPago):a,0);
+  const desp = DB.despesas.reduce((a,d)=>_noPeriodo(d.data,f)?a+numVal(d.valor):a,0);
+  const porCat = {}; DB.despesas.forEach(d=>{ if (_noPeriodo(d.data,f)) porCat[d.categoria||'Outros']=(porCat[d.categoria||'Outros']||0)+numVal(d.valor); });
+  const t = totaisContas({ano,mes:''});
+  el.innerHTML = `<p class="hint" style="margin-top:0;">Resumo de ${MESES_LONGO[parseInt(f.mes)-1]} de ${ano}. Para o relatório detalhado muda para o modo completo.</p>
+    <div class="kpis">
+      ${kpiRel('green', fmtMoney(rec), 'Recebido este mês', '')}
+      ${kpiRel('orange', fmtMoney(desp), 'Despesas este mês', '')}
+      ${kpiRel(rec-desp>=0?'blue':'amber', (rec-desp>=0?'+':'−')+fmtMoney(Math.abs(rec-desp)), 'Resultado do mês', '')}
+      ${kpiRel('blue', fmtMoney(saldoTotalContas()), '🏦 Saldo em contas', '')}
+    </div>
+    <div class="card"><h3 style="margin-top:0;">Saldo por conta</h3>${htmlBarrasH(t.filter(x=>x.saldo!==0).map(x=>({lbl:x.c.nome, v:x.saldo, cor:x.saldo<0?VIZ_DESP:VIZ_REC})))}</div>
+    <div class="card"><h3 style="margin-top:0;">Despesas do mês por categoria</h3>${svgDonutDados(Object.entries(porCat).sort((a,b)=>b[1]-a[1]).map(([nome,valor])=>({nome,valor})), 'Despesas', fmtMoney(desp))}</div>`;
 }
 
 function atualizarLucroMaterial(){
@@ -5951,7 +6035,7 @@ function abrirModalDespesa(id){
       <div class="field"><label>&nbsp;</label><button class="btn ghost" id="md-ia" style="width:100%;">📷🤖 Reconhecer por IA</button>
         ${d?.fotoFilename ? '<button class="btn small ghost" id="md-ver-foto" style="margin-top:6px;">Ver foto guardada</button>' : ''}</div>
       <div class="field span-2"><p class="hint" id="md-ia-status" style="margin:0;"></p></div>
-      <div class="field"><label>Conta bancária</label><select id="md-conta">${optionsContas(d?.contaId)}</select></div>
+      <div class="field"><label>Conta de onde sai <span class="req">*</span></label><select id="md-conta">${optionsContasObrig(d?.contaId)}</select></div>
       <div class="field"><label>Obra elétrica (opcional)</label><select id="md-obra"><option value="">—</option>${DB.obras.slice().sort((a,b)=>b.id-a.id).map(ob=>`<option value="${ob.id}" ${d?.obraId===ob.id?'selected':''}>OB ${ob.id} — ${esc(obraNomeCliente(ob))} ${esc(ob.titulo||'')}</option>`).join('')}</select></div>
     </div>
     <div class="form-actions">
@@ -5984,6 +6068,7 @@ function abrirModalDespesa(id){
   document.getElementById('md-save').addEventListener('click', async ()=>{
     const valor = parseFloat(document.getElementById('md-valor').value);
     if (!valor || valor<=0){ toast('Indica um valor válido', true); return; }
+    if (!document.getElementById('md-conta').value){ toast('Indica de que conta sai esta despesa (obrigatório)', true); document.getElementById('md-conta').focus(); return; }
     const data = {
       data: document.getElementById('md-data').value,
       categoria: document.getElementById('md-categoria').value,
@@ -6184,6 +6269,21 @@ async function apagarFotoDaObra(id, filename){
   o.fotos = o.fotos.filter(f=>f.filename!==filename);
   o.fotosImpressao = (o.fotosImpressao||[]).filter(f=>f!==filename);
   await saveObras();
+}
+const METODOS_PAG = ['MBWay','Numerário','Transferência bancária','Multibanco'];
+/* Regras: MBWay -> conta 7 (segue por defeito para a conta 2, alterável); Numerário -> conta 5;
+   Transferência -> contas 1, 2, 3 ou 6 (a escolher); Multibanco -> conta 4 */
+function contaPorNum(n){ return DB.contas.find(c=>Number(c.num)===n); }
+function optionsContasMetodo(metodo, sel){
+  const n = {'MBWay':[2,1,3,6,7], 'Numerário':[5], 'Transferência bancária':[1,2,3,6], 'Multibanco':[4]}[metodo];
+  if (!metodo) return '<option value="">— escolhe primeiro o método —</option>';
+  const cs = n.map(contaPorNum).filter(Boolean);
+  const unica = cs.length===1;
+  const def = sel && cs.some(c=>c.id===sel) ? sel : (unica ? cs[0].id : (metodo==='MBWay' ? cs[0]?.id : ''));
+  return (unica||def ? '' : '<option value="">— escolher conta —</option>') + cs.map(c=>`<option value="${c.id}" ${c.id===def?'selected':''}>${esc(c.nome)}${metodo==='MBWay'&&Number(c.num)===2?' (por defeito)':''}</option>`).join('');
+}
+function optionsContasObrig(sel){
+  return '<option value="">— escolher conta —</option>' + DB.contas.filter(c=>c.ativa!=='Não'||c.id===sel).map(c=>`<option value="${c.id}" ${c.id===sel?'selected':''}>${esc(c.nome)}</option>`).join('');
 }
 function optionsContas(sel){
   return '<option value="">— sem conta —</option>' + DB.contas.filter(c=>c.ativa!=='Não'||c.id===sel).map(c=>`<option value="${c.id}" ${c.id===sel?'selected':''}>${esc(c.nome)}${c.banco?' · '+esc(c.banco):''}</option>`).join('');
@@ -6545,7 +6645,7 @@ function contaById(id){ return DB.contas.find(c=>c.id===id); }
 function movimentosConta(contaId){
   const m = [];
   DB.movBanco.filter(x=>x.contaId===contaId).forEach(x=>m.push({data:x.data, descricao:x.descricao||'Movimento manual', valor:(x.tipo==='Saída'?-1:1)*(parseFloat(x.valor)||0), origem:'Manual', ref:x.id}));
-  DB.ordens.filter(o=>o.contaId===contaId && (parseFloat(o.valorPago)||0)>0).forEach(o=>{ const c=clienteById(o.clienteId); m.push({data:o.dataEntrega||o.dataRececao||'', descricao:`OS ${o.id} — ${c?c.nome:(o.clienteNomeLivre||'Cliente')}`, valor:parseFloat(o.valorPago)||0, origem:'Oficina'}); });
+  DB.ordens.filter(o=>o.contaId===contaId && (parseFloat(o.valorPago)||0)>0).forEach(o=>{ const c=clienteById(o.clienteId); m.push({data:o.dataEntrega||o.dataRececao||'', descricao:`OS ${o.id} — ${c?c.nome:(o.clienteNomeLivre||'Cliente')}${o.metodoPag?' ('+o.metodoPag+')':''}`, valor:parseFloat(o.valorPago)||0, origem:'Oficina'}); });
   DB.obras.forEach(o=>(o.pagamentos||[]).filter(p=>p.contaId===contaId && (parseFloat(p.valor)||0)>0).forEach(p=>m.push({data:p.data, descricao:`OB ${o.id} — ${obraNomeCliente(o)}`, valor:parseFloat(p.valor)||0, origem:'Obras'})));
   DB.despesas.filter(d=>d.contaId===contaId).forEach(d=>m.push({data:d.data, descricao:`${d.categoria} — ${d.descricao||''}`, valor:-(parseFloat(d.valor)||0), origem:'Despesa'}));
   return m.sort((a,b)=>(b.data||'').localeCompare(a.data||''));
@@ -6561,14 +6661,15 @@ function renderBancos(view, contaSel){
   view.innerHTML = `
     <div class="page-head"><div><div class="eyebrow">Financeiro</div><h1>Contas Bancárias</h1></div>
       <div style="display:flex;gap:8px;"><button class="btn orange" id="bk-nova">+ Nova Conta</button></div></div>
+    ${DB.contas.some(c=>c.ativa!=='Não' && c.saldoDefinido===false)?`<div class="card" style="border-left:4px solid var(--orange);"><b>Falta indicar o saldo atual de ${DB.contas.filter(c=>c.ativa!=='Não'&&c.saldoDefinido===false).length} conta(s).</b> Abre cada conta com ⚠️ e carrega em "Definir saldo inicial".</div>`:''}
     <div class="kpis">
       <div class="kpi blue"><div class="num">${fmtMoney(saldoTotalContas())}</div><div class="lbl">Saldo total (contas ativas)</div></div>
-      ${DB.contas.map(c=>`<div class="kpi ${c.id===sel?'orange':'green'}" data-conta="${c.id}" style="cursor:pointer;"><div class="num">${fmtMoney(saldoConta(c))}</div><div class="lbl">${esc(c.nome)}${c.ativa==='Não'?' (inativa)':''}</div></div>`).join('')}
+      ${DB.contas.map(c=>`<div class="kpi ${c.id===sel?'orange':'green'}" data-conta="${c.id}" style="cursor:pointer;"><div class="num">${fmtMoney(saldoConta(c))}</div><div class="lbl">${c.saldoDefinido===false?'⚠️ ':''}${esc(c.nome)}${c.ativa==='Não'?' (inativa)':''}</div></div>`).join('')}
     </div>
     ${conta ? `<div class="card">
       <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center;">
         <div><h3 style="margin:0;">${esc(conta.nome)}</h3><div class="hint" style="margin:0;">${esc(conta.banco||'')} ${conta.iban?'· IBAN '+esc(conta.iban):''}</div></div>
-        <div style="display:flex;gap:8px;"><button class="btn small" id="bk-mov">+ Movimento</button><button class="btn small ghost" id="bk-edit">Editar conta</button></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn small" id="bk-mov">+ Depósito / Levantamento</button><button class="btn small ghost" id="bk-transf">⇄ Transferir</button><button class="btn small ghost" id="bk-saldo0">Definir saldo inicial</button><button class="btn small ghost" id="bk-edit">Editar conta</button></div>
       </div>
       <table style="margin-top:10px;"><thead><tr><th>Data</th><th>Origem</th><th>Descrição</th><th style="text-align:right;">Valor</th><th></th></tr></thead><tbody>
         <tr><td></td><td>Saldo inicial</td><td></td><td style="text-align:right;">${fmtMoney(conta.saldoInicial)}</td><td></td></tr>
@@ -6581,10 +6682,12 @@ function renderBancos(view, contaSel){
   view.querySelectorAll('[data-conta]').forEach(k=>k.addEventListener('click',()=>renderBancos(view, k.dataset.conta)));
   document.getElementById('bk-nova').addEventListener('click', ()=>modalConta(null, view));
   const be = document.getElementById('bk-edit'); if (be) be.addEventListener('click', ()=>modalConta(conta, view));
+  const bt = document.getElementById('bk-transf'); if (bt) bt.addEventListener('click', ()=>modalTransferencia(conta, view));
+  const b0 = document.getElementById('bk-saldo0'); if (b0) b0.addEventListener('click', ()=>modalSaldoInicial(conta, view));
   const bm = document.getElementById('bk-mov'); if (bm) bm.addEventListener('click', ()=>modalMovBanco(conta, view));
   view.querySelectorAll('[data-delmov]').forEach(b=>b.addEventListener('click', async ()=>{
     if (!confirm('Eliminar este movimento?')) return;
-    DB.movBanco = DB.movBanco.filter(x=>x.id!==b.dataset.delmov); await saveMovBanco(); renderBancos(view, sel);
+    { const mv=DB.movBanco.find(x=>x.id===b.dataset.delmov); DB.movBanco = DB.movBanco.filter(x=>x.id!==b.dataset.delmov && !(mv&&mv.transf&&x.transf===mv.transf)); } await saveMovBanco(); renderBancos(view, sel);
   }));
 }
 function modalConta(c, view){
@@ -6613,18 +6716,51 @@ function modalConta(c, view){
     await saveContas(); await saveMovBanco(); await saveOrdens(); await saveDespesas(); await saveObras(); closeModal(); renderBancos(view);
   };
 }
+function modalSaldoInicial(conta, view){
+  openModal(`<button class="modal-close" id="si-close">&times;</button><h3>Saldo atual — ${esc(conta.nome)}</h3>
+    <p class="hint" style="margin-top:0;">Indica o valor que a conta tem <b>agora</b>. A partir daqui o programa soma entradas e subtrai saídas.</p>
+    <div class="form-grid"><div class="field"><label>Saldo atual (€)</label><input id="si-val" value="${esc(conta.saldoInicial||'0')}"></div></div>
+    <div class="form-actions"><button class="btn orange" id="si-save">Guardar</button><button class="btn ghost" id="si-cancel">Cancelar</button></div>`);
+  document.getElementById('si-close').onclick = document.getElementById('si-cancel').onclick = closeModal;
+  document.getElementById('si-save').onclick = async ()=>{
+    if (conta.saldoDefinido!==false && !confirm('Esta conta já tem saldo inicial. Alterar muda o saldo de hoje. Continuar?')) return;
+    conta.saldoInicial = String(numVal(document.getElementById('si-val').value)); conta.saldoDefinido = true;
+    try{ await saveContas(); closeModal(); toast('Saldo guardado'); renderBancos(view, conta.id); }catch(e){ toast('Erro: '+e.message, true); }
+  };
+}
+function modalTransferencia(conta, view){
+  const outras = DB.contas.filter(c=>c.ativa!=='Não' && c.id!==conta.id);
+  openModal(`<button class="modal-close" id="tr-close">&times;</button><h3>Transferir de ${esc(conta.nome)}</h3>
+    <div class="form-grid">
+      <div class="field"><label>Para a conta</label><select id="tr-dest">${outras.map(c=>`<option value="${c.id}" ${Number(c.num)===2?'selected':''}>${esc(c.nome)}</option>`).join('')}</select></div>
+      <div class="field"><label>Valor (€)</label><input id="tr-val"></div>
+      <div class="field"><label>Data</label><input type="date" id="tr-data" value="${todayISO()}"></div>
+      <div class="field span-2"><label>Justificação <span class="req">*</span></label><input id="tr-just" placeholder="Obrigatória"></div>
+    </div><div class="form-actions"><button class="btn orange" id="tr-save">Transferir</button><button class="btn ghost" id="tr-cancel">Cancelar</button></div>`);
+  document.getElementById('tr-close').onclick = document.getElementById('tr-cancel').onclick = closeModal;
+  document.getElementById('tr-save').onclick = async ()=>{
+    const v = numVal(document.getElementById('tr-val').value), just = document.getElementById('tr-just').value.trim(), dest = document.getElementById('tr-dest').value;
+    if (!(v>0)){ toast('Indica um valor válido', true); return; }
+    if (just.length<3){ toast('A justificação é obrigatória', true); return; }
+    const d = document.getElementById('tr-data').value, dc = contaById(dest), t = uid(), por=(currentUser&&currentUser.nome)||'';
+    DB.movBanco.push({id:uid(), contaId:conta.id, data:d, tipo:'Saída', descricao:`Transferência para ${dc.nome} — ${just}`, valor:v, transf:t, por});
+    DB.movBanco.push({id:uid(), contaId:dest, data:d, tipo:'Entrada', descricao:`Transferência de ${conta.nome} — ${just}`, valor:v, transf:t, por});
+    try{ await saveMovBanco(); closeModal(); toast('Transferência registada'); renderBancos(view, conta.id); }catch(e){ toast('Erro: '+e.message, true); }
+  };
+}
 function modalMovBanco(conta, view){
   openModal(`<button class="modal-close" id="mm-close">&times;</button><h3>Novo movimento — ${esc(conta.nome)}</h3>
     <div class="form-grid">
       <div class="field"><label>Data</label><input type="date" id="mm-data" value="${todayISO()}"></div>
-      <div class="field"><label>Tipo</label><select id="mm-tipo"><option>Entrada</option><option>Saída</option></select></div>
-      <div class="field span-2"><label>Descrição</label><input id="mm-desc"></div>
+      <div class="field"><label>Tipo</label><select id="mm-tipo"><option value="Entrada">Depósito / adicionar saldo</option><option value="Saída">Levantamento / retirada</option></select></div>
+      <div class="field span-2"><label>Justificação <span class="req">*</span></label><input id="mm-desc" placeholder="Obrigatória — ex: reforço de caixa, levantamento para…"></div>
       <div class="field"><label>Valor (€)</label><input id="mm-valor"></div>
     </div><div class="form-actions"><button class="btn orange" id="mm-save">Guardar</button><button class="btn ghost" id="mm-cancel">Cancelar</button></div>`);
   document.getElementById('mm-close').onclick = document.getElementById('mm-cancel').onclick = closeModal;
   document.getElementById('mm-save').onclick = async ()=>{
     const valor = numVal(document.getElementById('mm-valor').value); if (!(valor>0)){ toast('Indica um valor válido', true); return; }
-    DB.movBanco.push({id:uid(), contaId:conta.id, data:document.getElementById('mm-data').value, tipo:document.getElementById('mm-tipo').value, descricao:document.getElementById('mm-desc').value.trim(), valor});
+    const just = document.getElementById('mm-desc').value.trim(); if (just.length<3){ toast('A justificação é obrigatória', true); document.getElementById('mm-desc').focus(); return; }
+    DB.movBanco.push({id:uid(), contaId:conta.id, data:document.getElementById('mm-data').value, tipo:document.getElementById('mm-tipo').value, descricao:just, valor, por:(currentUser&&currentUser.nome)||''});
     try{ await saveMovBanco(); closeModal(); toast('Movimento guardado'); renderBancos(view, conta.id); }catch(e){ toast('Erro: '+e.message, true); }
   };
 }
@@ -8300,7 +8436,7 @@ function htmlFolhaDeEntrega(o, quebraPagina, fotosHtml){
         <svg viewBox="0 0 24 24" fill="none"><rect x="5" y="1" width="14" height="22" rx="3" fill="#C90B63"/><rect x="7" y="4" width="10" height="14.5" rx="1" fill="#fff"/><circle cx="12" cy="20" r="1.3" fill="#fff"/></svg>
         <div>
           <div class="doc-pay-title" style="color:#C90B63;">MB WAY</div>
-          <div class="doc-pay-detail">${esc(contaPagamentoAtual.mbway)}</div>
+          <div class="doc-pay-detail">${esc(contaPagamentoAtual.mbway||numMBWay())}</div>
         </div>
       </div>
     </div>
@@ -8333,35 +8469,22 @@ async function fotosParaImprimirHTML(o){
 }
 
 /* ---- Conta de pagamento (NIB / MB WAY) escolhida ao imprimir a Folha de Entrega ---- */
-let contaPagamentoAtual = {iban:'PT50 0007 0000 0009 7416 7132 3', mbway:'915 133 292'};
-const CONTAS_PAGAMENTO_PADRAO = [
-  {id:'carlos', nome:'DPOWER — Carlos Dias', iban:'PT50 0007 0000 0009 7416 7132 3', mbway:'915 133 292'},
-  {id:'tania',  nome:'Tânia Sousa',          iban:'PT50 0010 0000 1170 0780 0012 4', mbway:'919 624 795'}
-];
-async function carregarContasPagamento(){
-  let g = null; try{ g = await idbGet('contasPagamento'); }catch(e){}
-  const perfis = CONTAS_PAGAMENTO_PADRAO.map(pd=>{ const gu = ((g&&g.perfis)||[]).find(x=>x.id===pd.id)||{}; return {...pd, iban: gu.iban||pd.iban, mbway: gu.mbway||pd.mbway}; });
-  return {perfis, escolhido: (g&&g.escolhido) || 'carlos', checklist: !(g && g.checklist === false)};
-}
+let contaPagamentoAtual = {iban:'', mbway:'', titular:''};
+function numMBWay(){ const c = contaPorNum(7); return (c && (c.mbway||'')) || ''; }
 function perguntarContaPagamento(){
-  return new Promise(async resolve=>{
-    const cfg = await carregarContasPagamento();
+  return new Promise(resolve=>{
+    const opc = DB.contas.filter(c=>c.ativa!=='Não' && c.iban);
+    let cfgCheck = true;
     openModal(`
       <button class="modal-close" id="cp-close">&times;</button>
-      <h3>Que conta aparece na Folha de Entrega?</h3>
-      <p class="hint" style="margin-top:0;">Escolhe o NIB/IBAN e o número MB WAY a imprimir. Podes corrigir os dados — ficam guardados para a próxima vez.</p>
-      <div id="cp-lista" style="display:flex;flex-direction:column;gap:10px;"></div>
-      <label style="display:flex;align-items:center;gap:8px;margin-top:12px;font-weight:600;cursor:pointer;"><input type="checkbox" id="cp-checklist" ${cfg.checklist?'checked':''}> Imprimir também a Checklist</label>
+      <h3>Qual a conta a apresentar?</h3>
+      <p class="hint" style="margin-top:0;">Escolhe a conta cujo IBAN aparece na Folha de Entrega. O MB WAY impresso é sempre o ${esc(numMBWay()||'(define na Conta 7)')}.</p>
+      <div id="cp-lista" style="display:flex;flex-direction:column;gap:8px;">${opc.length?opc.map(c=>`
+        <label class="cp-card" style="display:flex;gap:10px;align-items:center;border:2px solid ${Number(c.num)===2?'var(--orange)':'var(--border)'};border-radius:8px;padding:10px 12px;cursor:pointer;">
+          <input type="radio" name="cp-perfil" value="${c.id}" ${Number(c.num)===2?'checked':''}><div><b>${esc(c.nome)}</b><div class="hint" style="margin:0;">${esc(c.iban)}</div></div></label>`).join(''):'<p class="hint">Não há contas com IBAN. Cria-as em Contas Bancárias.</p>'}</div>
+      <label style="display:flex;align-items:center;gap:8px;margin-top:12px;font-weight:600;cursor:pointer;"><input type="checkbox" id="cp-checklist" checked> Imprimir também a Checklist</label>
       <div class="form-actions"><button class="btn ghost" id="cp-cancel">Cancelar</button><button class="btn orange" id="cp-ok">🖨️ Imprimir</button></div>`, 560);
     const lista = document.getElementById('cp-lista');
-    lista.innerHTML = cfg.perfis.map(pf=>`
-      <label class="cp-card" style="display:block;border:2px solid ${pf.id===cfg.escolhido?'var(--orange)':'var(--border)'};border-radius:8px;padding:10px 12px;cursor:pointer;">
-        <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;"><input type="radio" name="cp-perfil" value="${pf.id}" ${pf.id===cfg.escolhido?'checked':''}><b>${esc(pf.nome)}</b></div>
-        <div class="form-grid cols-2">
-          <div class="field"><label>NIB / IBAN</label><input data-cp="iban" data-id="${pf.id}" value="${esc(pf.iban)}" placeholder="PT50 ..."></div>
-          <div class="field"><label>MB WAY</label><input data-cp="mbway" data-id="${pf.id}" value="${esc(pf.mbway)}"></div>
-        </div>
-      </label>`).join('');
     lista.querySelectorAll('input[name=cp-perfil]').forEach(r=>r.addEventListener('change',()=>{
       lista.querySelectorAll('.cp-card').forEach(c=>c.style.borderColor='var(--border)');
       r.closest('.cp-card').style.borderColor='var(--orange)';
@@ -8369,16 +8492,10 @@ function perguntarContaPagamento(){
     const fechar = v=>{ closeModal(); resolve(v); };
     document.getElementById('cp-close').addEventListener('click',()=>fechar(null));
     document.getElementById('cp-cancel').addEventListener('click',()=>fechar(null));
-    document.getElementById('cp-ok').addEventListener('click', async ()=>{
-      const perfis = cfg.perfis.map(pf=>({id:pf.id, nome:pf.nome,
-        iban: lista.querySelector(`[data-cp=iban][data-id=${pf.id}]`).value.trim(),
-        mbway: lista.querySelector(`[data-cp=mbway][data-id=${pf.id}]`).value.trim()}));
-      const escolhido = lista.querySelector('input[name=cp-perfil]:checked').value;
-      const sel = perfis.find(x=>x.id===escolhido);
-      if (!sel.iban){ toast('Indica o NIB/IBAN desta conta', true); return; }
-      const checklist = document.getElementById('cp-checklist').checked;
-      try{ await idbSet('contasPagamento', {perfis, escolhido, checklist}); }catch(e){}
-      fechar({iban: sel.iban, mbway: sel.mbway, checklist});
+    document.getElementById('cp-ok').addEventListener('click', ()=>{
+      const r = lista.querySelector('input[name=cp-perfil]:checked'); if (!r){ toast('Escolhe a conta a apresentar', true); return; }
+      const c = contaById(r.value);
+      fechar({iban:c.iban, mbway:numMBWay(), titular:c.nome, checklist:document.getElementById('cp-checklist').checked});
     });
   });
 }
