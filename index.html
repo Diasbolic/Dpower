@@ -214,6 +214,12 @@ legend{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:1.
 }
 .photo-upload-zone.drag{border-color:var(--orange);background:#FFF4EC;}
 .camera-only-mobile{display:none;}
+.ia-os-box{border:1px solid var(--orange);background:#FFF8F2;}
+.ia-os-slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:6px;}
+.ia-os-slot{border:2px dashed var(--border);border-radius:8px;padding:12px;background:#fff;text-align:center;font-size:13px;}
+.ia-os-slot img{width:100%;max-height:150px;object-fit:cover;border-radius:6px;margin-top:8px;display:block;}
+.ia-os-slot .ia-btns{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:8px;}
+.ia-os-slot .ia-btns label{cursor:pointer;}
 
 /* ---------- COLABORADORES ---------- */
 .colab-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px;}
@@ -2416,6 +2422,7 @@ let novaOsFotos = []; // {file, previewUrl}
 
 function renderNovaOS(view){
   novaOsFotos = [];
+  iaOsFotos = { carro: null, km: null };
   const clientesList = DB.clientes.map(c=>`<option value="${esc(c.nome)}">`).join('');
   const viaturasList = DB.viaturas.map(v=>`<option value="${esc(v.matricula)}">`).join('');
 
@@ -2424,6 +2431,26 @@ function renderNovaOS(view){
       <div><div class="eyebrow">Nova entrada</div><h1>Nova Ordem de Serviço</h1></div>
       <div class="os-badge" style="font-size:15px;padding:7px 14px;">OS Nº ${nextOsId()}</div>
     </div>
+
+    <fieldset class="ia-os-box">
+      <legend>🤖 Criar com IA por foto</legend>
+      <p class="hint" style="margin-top:-8px;">Tira uma foto à <b>frente/traseira do carro</b> (matrícula, marca e modelo) e outra ao <b>painel de instrumentos</b> (KM). A IA preenche a Matrícula, Marca, Modelo e KM, e as fotos ficam guardadas na aba Fotos da OS. Confirma sempre os dados (a IA pode errar).</p>
+      <div class="ia-os-slots">
+        ${['carro','km'].map(k=>`
+        <div class="ia-os-slot" id="ia-slot-${k}">
+          <b>${k==='carro' ? '🚗 Foto do carro (matrícula)' : '⏱️ Foto do painel (KM)'}</b>
+          <div class="ia-btns">
+            <label class="btn small orange">📸 Tirar foto<input type="file" id="ia-cam-${k}" accept="image/*" capture="environment" style="display:none;"></label>
+            <label class="btn small ghost">📁 Escolher<input type="file" id="ia-file-${k}" accept="image/*" style="display:none;"></label>
+          </div>
+          <div id="ia-prev-${k}"></div>
+        </div>`).join('')}
+      </div>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px;">
+        <button class="btn orange" id="btn-ia-os">🤖 Preencher com IA</button>
+        <span class="hint" id="ia-os-status" style="margin:0;"></span>
+      </div>
+    </fieldset>
 
     <fieldset>
       <legend>Cliente</legend>
@@ -2525,6 +2552,96 @@ function renderNovaOS(view){
   dropZone.addEventListener('drop', (e)=>{ e.preventDefault(); dropZone.classList.remove('drag'); handleFotoFiles(e.dataTransfer.files); });
 
   document.getElementById('btn-guardar-os').addEventListener('click', guardarNovaOS);
+
+  // criar com IA por foto
+  ['carro','km'].forEach(k=>{
+    const onPick = (e)=>{ const f = e.target.files && e.target.files[0]; if (f) definirFotoIA(k, f); e.target.value=''; };
+    document.getElementById('ia-cam-'+k).addEventListener('change', onPick);
+    document.getElementById('ia-file-'+k).addEventListener('change', onPick);
+  });
+  document.getElementById('btn-ia-os').addEventListener('click', preencherNovaOSPorIA);
+}
+
+/* ---------- Criar OS com IA por foto (matrícula / marca / modelo / KM) ---------- */
+let iaOsFotos = { carro: null, km: null }; // {file, previewUrl}
+const IA_LEGENDAS = { carro: 'Matrícula / viatura (receção)', km: 'Painel — KM na receção' };
+function definirFotoIA(tipo, file){
+  if (!file.type.startsWith('image/')) return;
+  // se já havia foto deste tipo, retira-a da lista de fotos da OS
+  const antiga = iaOsFotos[tipo];
+  if (antiga){ novaOsFotos = novaOsFotos.filter(f=>f!==antiga); }
+  const item = { file, previewUrl: URL.createObjectURL(file), legenda: IA_LEGENDAS[tipo] };
+  iaOsFotos[tipo] = item;
+  novaOsFotos.push(item); // fica guardada na aba Fotos ao gravar a OS
+  document.getElementById('ia-prev-'+tipo).innerHTML = `<img src="${item.previewUrl}">`;
+  renderFotosPreview();
+}
+function normalizarMatricula(m){
+  let t = String(m||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+  if (t.length === 6) t = t.slice(0,2)+'-'+t.slice(2,4)+'-'+t.slice(4,6); // formato português AA-00-00
+  return t;
+}
+async function geminiJSONVarios(files, prompt){
+  const key = await obterChaveAPI();
+  if (!key) throw new Error('sem chave de API');
+  const parts = [];
+  for (const f of files){
+    parts.push({ inline_data: { mime_type: f.type || 'image/jpeg', data: await fileParaBase64(f) } });
+  }
+  parts.push({ text: prompt });
+  const resp = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=' + encodeURIComponent(key), {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ contents: [{ parts }] })
+  });
+  if (!resp.ok){ const errTxt = await resp.text(); throw new Error('Erro da API (' + resp.status + '): ' + errTxt.slice(0,200)); }
+  const data = await resp.json();
+  const texto = ((data.candidates||[])[0]?.content?.parts||[]).map(p=>p.text||'').join('').trim();
+  return JSON.parse(texto.replace(/^```json/i,'').replace(/^```/,'').replace(/```$/,'').trim());
+}
+async function preencherNovaOSPorIA(){
+  const statusEl = document.getElementById('ia-os-status');
+  const files = [iaOsFotos.carro?.file, iaOsFotos.km?.file].filter(Boolean);
+  if (!files.length){ toast('Tira primeiro a foto do carro e/ou do painel', true); return; }
+  const btn = document.getElementById('btn-ia-os');
+  btn.disabled = true;
+  statusEl.textContent = '🤖 A analisar as fotos... (é preciso ligação à internet)';
+  try {
+    const desc = [];
+    if (iaOsFotos.carro) desc.push(`- Imagem ${desc.length+1}: foto exterior do carro (matrícula, marca, modelo).`);
+    if (iaOsFotos.km) desc.push(`- Imagem ${desc.length+1}: foto do painel de instrumentos (quilometragem / conta-quilómetros).`);
+    const prompt = `És um rececionista de uma oficina automóvel em Portugal. Recebeste estas imagens:
+${desc.join('\n')}
+Devolve APENAS um JSON válido, sem markdown e sem texto adicional, no formato exato:
+{"matricula":"","marca":"","modelo":"","km":"","vin":""}
+- "matricula": a matrícula lida na chapa (em Portugal o formato é tipo AA-00-00, 00-AA-00, 00-00-AA ou AA-00-AA). Copia exatamente os caracteres visíveis.
+- "marca": marca do carro (ex.: Renault, Peugeot, BMW), pelo emblema/logótipo ou aspeto.
+- "modelo": modelo do carro (ex.: Clio, 308, Série 3), pelo nome escrito na carroçaria ou pelo aspeto; se não tiveres a certeza deixa vazio.
+- "km": SÓ o número do conta-quilómetros TOTAL (odómetro), sem pontos nem espaços nem "km" (ex.: "184532"). NÃO uses o contador parcial (trip A/B) nem a autonomia. Se o painel mostrar milhas, converte para km.
+- "vin": número de chassis (VIN) apenas se estiver visível; senão vazio.
+Não inventes: o que não estiver visível fica vazio.`;
+    const x = await geminiJSONVarios(files, prompt);
+    const preenchidos = [];
+    const matr = normalizarMatricula(x.matricula);
+    const elMat = document.getElementById('f-viat-matricula');
+    if (matr){
+      // se a viatura já existir no programa, usa os dados guardados (dispara o preenchimento automático)
+      const existente = DB.viaturas.find(v=>normalizarMatricula(v.matricula)===matr);
+      elMat.value = existente ? existente.matricula : matr;
+      elMat.dispatchEvent(new Event('change'));
+      preenchidos.push('matrícula ' + elMat.value + (existente ? ' (viatura já existente)' : ''));
+    }
+    const setSeVazio = (id, v, nome)=>{ const el = document.getElementById(id); if (v && !el.value.trim()){ el.value = v; preenchidos.push(nome); } };
+    setSeVazio('f-viat-marca', String(x.marca||'').trim(), 'marca');
+    setSeVazio('f-viat-modelo', String(x.modelo||'').trim(), 'modelo');
+    setSeVazio('f-viat-vin', String(x.vin||'').trim().toUpperCase(), 'VIN');
+    const km = String(x.km||'').replace(/\D/g,'');
+    if (km){ document.getElementById('f-viat-km').value = km; preenchidos.push('KM ' + Number(km).toLocaleString('pt-PT')); }
+    statusEl.textContent = preenchidos.length
+      ? '✔️ Preenchido: ' + preenchidos.join(' · ') + ' — confirma antes de guardar (a IA pode errar).'
+      : '⚠️ A IA não conseguiu ler os dados. Tenta uma foto mais nítida e de frente.';
+  } catch(err){
+    statusEl.textContent = '❌ Não foi possível reconhecer as fotos: ' + err.message;
+  } finally { btn.disabled = false; }
 }
 
 function handleFotoFiles(fileList){
@@ -2542,7 +2659,9 @@ function renderFotosPreview(){
       <button class="del" data-i="${i}">&times;</button>
     </div>`).join('');
   el.querySelectorAll('.del').forEach(b=>b.addEventListener('click', ()=>{
-    novaOsFotos.splice(Number(b.dataset.i),1); renderFotosPreview();
+    const removida = novaOsFotos.splice(Number(b.dataset.i),1)[0];
+    ['carro','km'].forEach(k=>{ if (iaOsFotos[k]===removida){ iaOsFotos[k]=null; const p=document.getElementById('ia-prev-'+k); if (p) p.innerHTML=''; } });
+    renderFotosPreview();
   }));
 }
 
@@ -2620,7 +2739,7 @@ async function guardarNovaOS(){
 
   // guardar fotos
   if (novaOsFotos.length){
-    await guardarFotosDaOS(osId, novaOsFotos.map(f=>f.file));
+    await guardarFotosDaOS(osId, novaOsFotos.map(f=>f.file), novaOsFotos.map(f=>f.legenda||''));
   }
 
   toast('Ordem de Serviço OS ' + osId + ' criada');
@@ -2634,16 +2753,16 @@ async function osFotosDir(osId, create){
   const fotos = await getFotosDir();
   return fotos.getDirectoryHandle('OS_' + osId, {create: !!create});
 }
-async function guardarFotosDaOS(osId, files){
+async function guardarFotosDaOS(osId, files, legendas){
   const dir = await osFotosDir(osId, true);
   const ordem = ordemById(osId);
-  for (const file of files){
+  for (const [i, file] of files.entries()){
     const safeName = Date.now() + '_' + Math.random().toString(36).slice(2,7) + '_' + file.name.replace(/[^a-zA-Z0-9_.-]/g,'_');
     const fh = await dir.getFileHandle(safeName, {create:true});
     const w = await fh.createWritable();
     await w.write(file);
     await w.close();
-    ordem.fotos.push({filename: safeName, legenda:'', quando: new Date().toISOString()});
+    ordem.fotos.push({filename: safeName, legenda:(legendas && legendas[i]) || '', quando: new Date().toISOString()});
   }
   await saveOrdens();
 }
