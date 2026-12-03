@@ -4525,7 +4525,7 @@ function abrirModalFornecedorDoc(id){
         <td><select data-f="desconto" style="width:62px;">
           ${[0,50,100,120,150].map(p=>`<option value="${p}" ${String(it.desconto)===String(p)?'selected':''}>${p}%</option>`).join('')}
         </select></td>
-        <td><input data-f="valorCliente" value="${esc(it.valorCliente)}" style="width:70px;"></td>
+        <td><input data-f="valorCliente" value="${esc(it.valorCliente)}" style="width:70px;">${it.descontoFornecedor ? `<div style="font-size:10.5px;color:var(--text-light);white-space:nowrap;">desc. forn. ${esc(it.descontoFornecedor)}%</div>` : ''}</td>
         <td><select data-f="destino" style="width:110px;">
           <option value="Cliente" ${(!it.destino||it.destino==='Cliente')?'selected':''}>Cliente (OS)</option>
           <option value="Consumivel" ${it.destino==='Consumivel'?'selected':''}>Consumível</option>
@@ -4808,8 +4808,12 @@ async function reconhecerFaturaPorIA(file, editavel, renderItensFn, statusEl){
   statusEl.textContent = '🤖 A analisar a foto... (é preciso ligação à internet)';
   try {
     const prompt = `Analisa esta foto de uma fatura ou documento de um fornecedor de uma oficina automóvel. Devolve APENAS um JSON válido, sem markdown e sem texto adicional, no seguinte formato exato:
-{"fornecedor":"nome do fornecedor","numeroDocumento":"numero do documento/fatura","data":"AAAA-MM-DD","manuscritoDocumento":"","itens":[{"codigo":"","descricao":"","valorNosso":0,"desconto":0,"valorCliente":0,"manuscrito":""}]}
-Se algum campo não estiver visível, deixa-o como string vazia ou 0. "valorNosso" é o valor TOTAL LÍQUIDO da linha pago ao fornecedor, sem IVA e já depois de descontos do fornecedor (quantidade × preço − desconto); usa um número com ponto decimal (ex.: 12.5). Deixa "desconto" a 0 e "valorCliente" a 0. Inclui uma linha em "itens" para cada material/serviço da fatura.
+{"fornecedor":"nome do fornecedor","numeroDocumento":"numero do documento/fatura","data":"AAAA-MM-DD","manuscritoDocumento":"","itens":[{"codigo":"","descricao":"","quantidade":1,"precoUnitario":0,"descontoPerc":0,"valorLiquido":0,"manuscrito":""}]}
+Se algum campo não estiver visível, deixa-o como string vazia ou 0. Números sempre com ponto decimal (ex.: 12.5), sem símbolo €. Todos os valores SEM IVA.
+- "quantidade": quantidade da linha.
+- "precoUnitario": preço unitário de tabela (PVP/preço bruto) ANTES do desconto, sem IVA.
+- "descontoPerc": a percentagem da coluna de DESCONTO da linha (ex.: "Desc.", "Desc. %", "D%"), ex.: 35. ATENÇÃO: a coluna do IVA (normalmente 23%, ou 6%/13%) NÃO é desconto — nunca a ponhas aqui. Se não houver desconto, 0.
+- "valorLiquido": valor total líquido da linha (quantidade × preço − desconto), sem IVA — o que a oficina paga. Inclui uma linha em "itens" para cada material/serviço da fatura.
 IMPORTANTE — texto escrito À MÃO na fatura (caneta/marcador, não impresso): copia-o tal como está para "manuscrito" na linha a que se refere (ex.: "OS 1234", "1234", "venda direta", "material interno"). Se o texto manuscrito estiver no topo/rodapé e se aplicar a toda a fatura, põe-no em "manuscritoDocumento" e deixa "manuscrito" vazio nas linhas. Não inventes: se não houver nada escrito à mão, deixa vazio.`;
     const extraido = await geminiJSON(file, prompt);
     if (extraido.fornecedor) document.getElementById('mfd-fornecedor').value = extraido.fornecedor;
@@ -4821,9 +4825,21 @@ IMPORTANTE — texto escrito À MÃO na fatura (caneta/marcador, não impresso):
       editavel.itens = extraido.itens.map(it=>{
         const novo = {
           codigo: it.codigo||'', descricao: it.descricao||'',
-          valorNosso: parseFloat(String(it.valorNosso).replace(',','.'))||0, desconto: 0,
-          valorCliente: 0, osId: '', destino: 'Cliente'
+          valorNosso: 0, desconto: 0, valorCliente: 0, osId: '', destino: 'Cliente'
         };
+        // custo = valor líquido; valor cliente = preço de tabela antes do desconto do fornecedor (sem IVA — o IVA 23% é somado na OS)
+        const num = v=> parseFloat(String(v??'').replace(',','.'))||0;
+        const qtd = num(it.quantidade) || 1;
+        const pu = num(it.precoUnitario);
+        let dPerc = num(it.descontoPerc);
+        if (dPerc === 23 || dPerc >= 100 || dPerc < 0) dPerc = 0; // 23% é o IVA, não desconto
+        let liquido = num(it.valorLiquido) || num(it.valorNosso);
+        const bruto = Math.round(qtd * pu * 100) / 100;
+        if (!liquido && bruto) liquido = Math.round(bruto * (1 - dPerc/100) * 100) / 100;
+        novo.valorNosso = liquido;
+        novo.descontoFornecedor = dPerc;
+        if (bruto && bruto >= liquido) novo.valorCliente = bruto;
+        else if (dPerc && liquido) novo.valorCliente = Math.round(liquido / (1 - dPerc/100) * 100) / 100;
         if (!novo.valorCliente && novo.codigo){
           const cat = DB.materiais.find(m=>String(m.codigo).toLowerCase()===novo.codigo.toLowerCase());
           if (cat && parseFloat(cat.valorCobrado)) novo.valorCliente = parseFloat(cat.valorCobrado);
