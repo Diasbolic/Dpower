@@ -4647,6 +4647,7 @@ function abrirModalFornecedorDoc(id){
         const osAlvo = ordemById(it.osId);
         if (!osAlvo) continue;
         if (!osAlvo.materiais) osAlvo.materiais = [];
+        if (!(parseFloat(it.valorCliente)||0)) it.valorCliente = valorClienteDoItem(it);
         const vCli = parseFloat(it.valorCliente)||0;
         const valorLinha = comIva ? Math.round(vCli*(1+TAXA_IVA)*100)/100 : vCli;
         // já foi lançado à mão nesta OS? (mesmo código ou mesma descrição) → não duplica, só verifica o valor
@@ -4794,12 +4795,21 @@ function interpretarManuscrito(txt){
   if (m) return {destino:'Cliente', osId: Number(m[1])};
   return null;
 }
+/* valor cliente de um item de fatura de fornecedor: o indicado ou, se estiver a 0, custo × (1 + % da coluna Desc.) */
+const PERC_MFD = [0,50,100,120,150];
+function valorClienteDoItem(it){
+  const vCli = parseFloat(it.valorCliente)||0;
+  if (vCli) return vCli;
+  const custo = parseFloat(it.valorNosso)||0;
+  const perc = PERC_MFD.includes(Number(it.desconto)) ? Number(it.desconto) : 0;
+  return Math.round(custo * (1 + perc/100) * 100) / 100;
+}
 async function reconhecerFaturaPorIA(file, editavel, renderItensFn, statusEl){
   statusEl.textContent = '🤖 A analisar a foto... (é preciso ligação à internet)';
   try {
     const prompt = `Analisa esta foto de uma fatura ou documento de um fornecedor de uma oficina automóvel. Devolve APENAS um JSON válido, sem markdown e sem texto adicional, no seguinte formato exato:
 {"fornecedor":"nome do fornecedor","numeroDocumento":"numero do documento/fatura","data":"AAAA-MM-DD","manuscritoDocumento":"","itens":[{"codigo":"","descricao":"","valorNosso":0,"desconto":0,"valorCliente":0,"manuscrito":""}]}
-Se algum campo não estiver visível, deixa-o como string vazia ou 0. "valorNosso" é o valor pago ao fornecedor (sem IVA), "desconto" é a percentagem de desconto se existir, "valorCliente" deixa a 0 se não estiver indicado. Inclui uma linha em "itens" para cada material/serviço da fatura.
+Se algum campo não estiver visível, deixa-o como string vazia ou 0. "valorNosso" é o valor TOTAL LÍQUIDO da linha pago ao fornecedor, sem IVA e já depois de descontos do fornecedor (quantidade × preço − desconto); usa um número com ponto decimal (ex.: 12.5). Deixa "desconto" a 0 e "valorCliente" a 0. Inclui uma linha em "itens" para cada material/serviço da fatura.
 IMPORTANTE — texto escrito À MÃO na fatura (caneta/marcador, não impresso): copia-o tal como está para "manuscrito" na linha a que se refere (ex.: "OS 1234", "1234", "venda direta", "material interno"). Se o texto manuscrito estiver no topo/rodapé e se aplicar a toda a fatura, põe-no em "manuscritoDocumento" e deixa "manuscrito" vazio nas linhas. Não inventes: se não houver nada escrito à mão, deixa vazio.`;
     const extraido = await geminiJSON(file, prompt);
     if (extraido.fornecedor) document.getElementById('mfd-fornecedor').value = extraido.fornecedor;
@@ -4811,13 +4821,14 @@ IMPORTANTE — texto escrito À MÃO na fatura (caneta/marcador, não impresso):
       editavel.itens = extraido.itens.map(it=>{
         const novo = {
           codigo: it.codigo||'', descricao: it.descricao||'',
-          valorNosso: parseFloat(it.valorNosso)||0, desconto: parseFloat(it.desconto)||0,
-          valorCliente: parseFloat(it.valorCliente)||0, osId: '', destino: 'Cliente'
+          valorNosso: parseFloat(String(it.valorNosso).replace(',','.'))||0, desconto: 0,
+          valorCliente: 0, osId: '', destino: 'Cliente'
         };
         if (!novo.valorCliente && novo.codigo){
           const cat = DB.materiais.find(m=>String(m.codigo).toLowerCase()===novo.codigo.toLowerCase());
           if (cat && parseFloat(cat.valorCobrado)) novo.valorCliente = parseFloat(cat.valorCobrado);
         }
+        if (!novo.valorCliente) novo.valorCliente = valorClienteDoItem(novo);
         const man = interpretarManuscrito(it.manuscrito) || geral;
         if (man){
           novo.destino = man.destino;
