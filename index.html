@@ -585,7 +585,8 @@ legend{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:1.
       <a href="#stock" data-route="stock"><span class="ico">📦</span><span class="label">Stock</span></a>
       <a href="#consumiveis" data-route="consumiveis"><span class="ico">🧴</span><span class="label">Consumíveis</span></a>
       <a href="#venda-direta" data-route="venda-direta"><span class="ico">💵</span><span class="label">Venda Direta</span></a>
-      <a href="#contas" data-route="contas" data-super="1"><span class="ico">💶</span><span class="label">Contas a Receber</span></a>
+      <a href="#contas" data-route="contas"><span class="ico">💶</span><span class="label">Contas a Receber</span></a>
+      <a href="#contas-pagar" data-route="contas-pagar"><span class="ico">💸</span><span class="label">Contas a Pagar</span></a>
       <a href="#faturacao" data-route="faturacao" data-super="1"><span class="ico">🧾</span><span class="label">Faturação</span></a>
       <a href="#obras" data-route="obras"><span class="ico">⚡</span><span class="label">Obras Elétricas</span></a>
       <a href="#despesas" data-route="despesas"><span class="ico">🧾</span><span class="label">Despesas</span></a>
@@ -972,7 +973,7 @@ function fundirListas(local, remoto, base){
   return {novos, atualiz, apagados};
 }
 let remotoPendente = false;
-const ROTAS_SEGURAS_RELOAD = ['dashboard','ordens','clientes','viaturas','materiais','fornecedores','stock','consumiveis','venda-direta','contas','faturacao','financas','obras','obras-gestao','bancos','despesas','cortesia','colaboradores','orcamentos'];
+const ROTAS_SEGURAS_RELOAD = ['dashboard','ordens','clientes','viaturas','materiais','fornecedores','contas-pagar','stock','consumiveis','venda-direta','contas','faturacao','financas','obras','obras-gestao','bancos','despesas','cortesia','colaboradores','orcamentos'];
 async function aplicarAtualizacoesRemotas(){
   const dados = await getDadosDir();
   for (const [fn, key] of Object.entries(FICHEIRO_PARA_DB)){
@@ -1270,7 +1271,7 @@ async function tentarLogin(){
 }
 
 function ajustarNavParaUtilizador(){
-  const rotasAdmin = ['dashboard','orcamentos','clientes','viaturas','materiais','fornecedores','stock','consumiveis','venda-direta','contas','faturacao','financas','cortesia','colaboradores','definicoes','bancos','obras-gestao','despesas'];
+  const rotasAdmin = ['dashboard','orcamentos','clientes','viaturas','materiais','fornecedores','stock','consumiveis','venda-direta','contas','contas-pagar','faturacao','financas','cortesia','colaboradores','definicoes','bancos','obras-gestao','despesas'];
   document.querySelectorAll('#nav a[data-route]').forEach(a=>{
     if (a.dataset.super && !currentUser.isSuper){ a.style.display = 'none'; return; }
     if (a.dataset.route === 'obras'){ a.style.display = ''; return; }   // técnicos também veem as obras que lhes foram atribuídas
@@ -1560,7 +1561,7 @@ document.getElementById('modal-bg').addEventListener('click', (e)=>{ if(e.target
 function setActiveNav(route){
   document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('active', a.dataset.route===route));
 }
-const ROTAS_GESTAO = ['financas','contas','faturacao','bancos','obras-gestao'];
+const ROTAS_GESTAO = ['financas','faturacao','bancos','obras-gestao'];   // Contas a Receber / a Pagar: também Admin
 function router(){
   const hash = location.hash || '#dashboard';
   const [route, param] = hash.slice(1).split('/');
@@ -1610,6 +1611,7 @@ function router(){
   if (route === 'ponto') return renderFolhaPonto(view);
   if (route === 'materiais') return renderMateriaisCatalogo(view);
   if (route === 'fornecedores') return renderFornecedores(view);
+  if (route === 'contas-pagar') return renderFornecedores(view);   // Contas a Pagar a Fornecedores (mesma página, secção do topo)
   if (route === 'stock') return renderStock(view);
   if (route === 'consumiveis') return renderConsumiveis(view);
   if (route === 'venda-direta') return renderVendaDireta(view);
