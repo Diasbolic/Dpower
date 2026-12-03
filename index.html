@@ -2422,7 +2422,7 @@ let novaOsFotos = []; // {file, previewUrl}
 
 function renderNovaOS(view){
   novaOsFotos = [];
-  iaOsFotos = { carro: null, km: null };
+  iaOsFotos = { carro: null, km: null, vin: null };
   const clientesList = DB.clientes.map(c=>`<option value="${esc(c.nome)}">`).join('');
   const viaturasList = DB.viaturas.map(v=>`<option value="${esc(v.matricula)}">`).join('');
 
@@ -2434,11 +2434,11 @@ function renderNovaOS(view){
 
     <fieldset class="ia-os-box">
       <legend>🤖 Criar com IA por foto</legend>
-      <p class="hint" style="margin-top:-8px;">Tira uma foto à <b>frente/traseira do carro</b> (matrícula, marca e modelo) e outra ao <b>painel de instrumentos</b> (KM). A IA preenche a Matrícula, Marca, Modelo e KM, e as fotos ficam guardadas na aba Fotos da OS. Confirma sempre os dados (a IA pode errar).</p>
+      <p class="hint" style="margin-top:-8px;">Tira uma foto à <b>frente/traseira do carro</b> (matrícula, marca e modelo), outra ao <b>painel de instrumentos</b> (KM) e outra ao <b>VIN / nº de chassis</b> (base do para-brisas, chapa no pilar da porta ou Documento Único). Podes usar só as que quiseres. A IA preenche a Matrícula, Marca, Modelo, KM e VIN, e as fotos ficam guardadas na aba Fotos da OS. Confirma sempre os dados (a IA pode errar).</p>
       <div class="ia-os-slots">
-        ${['carro','km'].map(k=>`
+        ${['carro','km','vin'].map(k=>`
         <div class="ia-os-slot" id="ia-slot-${k}">
-          <b>${k==='carro' ? '🚗 Foto do carro (matrícula)' : '⏱️ Foto do painel (KM)'}</b>
+          <b>${({carro:'🚗 Foto do carro (matrícula)', km:'⏱️ Foto do painel (KM)', vin:'🔢 Foto do VIN (chassis)'})[k]}</b>
           <div class="ia-btns">
             <label class="btn small orange">📸 Tirar foto<input type="file" id="ia-cam-${k}" accept="image/*" capture="environment" style="display:none;"></label>
             <label class="btn small ghost">📁 Escolher<input type="file" id="ia-file-${k}" accept="image/*" style="display:none;"></label>
@@ -2554,7 +2554,7 @@ function renderNovaOS(view){
   document.getElementById('btn-guardar-os').addEventListener('click', guardarNovaOS);
 
   // criar com IA por foto
-  ['carro','km'].forEach(k=>{
+  ['carro','km','vin'].forEach(k=>{
     const onPick = (e)=>{ const f = e.target.files && e.target.files[0]; if (f) definirFotoIA(k, f); e.target.value=''; };
     document.getElementById('ia-cam-'+k).addEventListener('change', onPick);
     document.getElementById('ia-file-'+k).addEventListener('change', onPick);
@@ -2563,8 +2563,8 @@ function renderNovaOS(view){
 }
 
 /* ---------- Criar OS com IA por foto (matrícula / marca / modelo / KM) ---------- */
-let iaOsFotos = { carro: null, km: null }; // {file, previewUrl}
-const IA_LEGENDAS = { carro: 'Matrícula / viatura (receção)', km: 'Painel — KM na receção' };
+let iaOsFotos = { carro: null, km: null, vin: null }; // {file, previewUrl}
+const IA_LEGENDAS = { carro: 'Matrícula / viatura (receção)', km: 'Painel — KM na receção', vin: 'VIN / nº de chassis' };
 function definirFotoIA(tipo, file){
   if (!file.type.startsWith('image/')) return;
   // se já havia foto deste tipo, retira-a da lista de fotos da OS
@@ -2600,8 +2600,8 @@ async function geminiJSONVarios(files, prompt){
 }
 async function preencherNovaOSPorIA(){
   const statusEl = document.getElementById('ia-os-status');
-  const files = [iaOsFotos.carro?.file, iaOsFotos.km?.file].filter(Boolean);
-  if (!files.length){ toast('Tira primeiro a foto do carro e/ou do painel', true); return; }
+  const files = [iaOsFotos.carro?.file, iaOsFotos.km?.file, iaOsFotos.vin?.file].filter(Boolean);
+  if (!files.length){ toast('Tira primeiro pelo menos uma foto (carro, painel ou VIN)', true); return; }
   const btn = document.getElementById('btn-ia-os');
   btn.disabled = true;
   statusEl.textContent = '🤖 A analisar as fotos... (é preciso ligação à internet)';
@@ -2609,6 +2609,7 @@ async function preencherNovaOSPorIA(){
     const desc = [];
     if (iaOsFotos.carro) desc.push(`- Imagem ${desc.length+1}: foto exterior do carro (matrícula, marca, modelo).`);
     if (iaOsFotos.km) desc.push(`- Imagem ${desc.length+1}: foto do painel de instrumentos (quilometragem / conta-quilómetros).`);
+    if (iaOsFotos.vin) desc.push(`- Imagem ${desc.length+1}: foto do VIN / número de chassis (gravado na carroçaria, chapa/etiqueta, base do para-brisas ou Documento Único Automóvel).`);
     const prompt = `És um rececionista de uma oficina automóvel em Portugal. Recebeste estas imagens:
 ${desc.join('\n')}
 Devolve APENAS um JSON válido, sem markdown e sem texto adicional, no formato exato:
@@ -2617,7 +2618,7 @@ Devolve APENAS um JSON válido, sem markdown e sem texto adicional, no formato e
 - "marca": marca do carro (ex.: Renault, Peugeot, BMW), pelo emblema/logótipo ou aspeto.
 - "modelo": modelo do carro (ex.: Clio, 308, Série 3), pelo nome escrito na carroçaria ou pelo aspeto; se não tiveres a certeza deixa vazio.
 - "km": SÓ o número do conta-quilómetros TOTAL (odómetro), sem pontos nem espaços nem "km" (ex.: "184532"). NÃO uses o contador parcial (trip A/B) nem a autonomia. Se o painel mostrar milhas, converte para km.
-- "vin": número de chassis (VIN) apenas se estiver visível; senão vazio.
+- "vin": número de chassis (VIN), normalmente 17 caracteres (letras e números, sem I, O nem Q), sem espaços. Copia-o caractere a caractere com muito cuidado; apenas se estiver visível, senão vazio. Num Documento Único é o campo "E".
 Não inventes: o que não estiver visível fica vazio.`;
     const x = await geminiJSONVarios(files, prompt);
     const preenchidos = [];
@@ -2633,7 +2634,14 @@ Não inventes: o que não estiver visível fica vazio.`;
     const setSeVazio = (id, v, nome)=>{ const el = document.getElementById(id); if (v && !el.value.trim()){ el.value = v; preenchidos.push(nome); } };
     setSeVazio('f-viat-marca', String(x.marca||'').trim(), 'marca');
     setSeVazio('f-viat-modelo', String(x.modelo||'').trim(), 'modelo');
-    setSeVazio('f-viat-vin', String(x.vin||'').trim().toUpperCase(), 'VIN');
+    const vin = String(x.vin||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+    if (vin){
+      const elVin = document.getElementById('f-viat-vin');
+      if (iaOsFotos.vin || !elVin.value.trim()){ // com foto do VIN, a leitura da IA prevalece
+        elVin.value = vin;
+        preenchidos.push('VIN ' + vin + (vin.length!==17 ? ' ⚠️ tem ' + vin.length + ' caracteres (normal: 17) — confirma' : ''));
+      }
+    }
     const km = String(x.km||'').replace(/\D/g,'');
     if (km){ document.getElementById('f-viat-km').value = km; preenchidos.push('KM ' + Number(km).toLocaleString('pt-PT')); }
     statusEl.textContent = preenchidos.length
@@ -2660,7 +2668,7 @@ function renderFotosPreview(){
     </div>`).join('');
   el.querySelectorAll('.del').forEach(b=>b.addEventListener('click', ()=>{
     const removida = novaOsFotos.splice(Number(b.dataset.i),1)[0];
-    ['carro','km'].forEach(k=>{ if (iaOsFotos[k]===removida){ iaOsFotos[k]=null; const p=document.getElementById('ia-prev-'+k); if (p) p.innerHTML=''; } });
+    ['carro','km','vin'].forEach(k=>{ if (iaOsFotos[k]===removida){ iaOsFotos[k]=null; const p=document.getElementById('ia-prev-'+k); if (p) p.innerHTML=''; } });
     renderFotosPreview();
   }));
 }
