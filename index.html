@@ -6816,7 +6816,7 @@ function renderBancos(view, contaSel){
   const conta = contaById(sel);
   view.innerHTML = `
     <div class="page-head"><div><div class="eyebrow">Financeiro</div><h1>Contas Bancárias</h1></div>
-      <div style="display:flex;gap:8px;"><button class="btn orange" id="bk-nova">+ Nova Conta</button></div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn orange" id="bk-transf-top">⇄ Transferência entre contas</button><button class="btn" id="bk-nova">+ Nova Conta</button></div></div>
     ${DB.contas.some(c=>c.ativa!=='Não' && c.saldoDefinido===false)?`<div class="card" style="border-left:4px solid var(--orange);"><b>Falta indicar o saldo atual de ${DB.contas.filter(c=>c.ativa!=='Não'&&c.saldoDefinido===false).length} conta(s).</b> Abre cada conta com ⚠️ e carrega em "Definir saldo inicial".</div>`:''}
     <div class="kpis">
       <div class="kpi blue"><div class="num">${fmtMoney(saldoTotalContas())}</div><div class="lbl">Saldo total (contas ativas)</div></div>
@@ -6839,6 +6839,7 @@ function renderBancos(view, contaSel){
   document.getElementById('bk-nova').addEventListener('click', ()=>modalConta(null, view));
   const be = document.getElementById('bk-edit'); if (be) be.addEventListener('click', ()=>modalConta(conta, view));
   const bt = document.getElementById('bk-transf'); if (bt) bt.addEventListener('click', ()=>modalTransferencia(conta, view));
+  document.getElementById('bk-transf-top').addEventListener('click', ()=>modalTransferencia(conta, view));
   const b0 = document.getElementById('bk-saldo0'); if (b0) b0.addEventListener('click', ()=>modalSaldoInicial(conta, view));
   const bm = document.getElementById('bk-mov'); if (bm) bm.addEventListener('click', ()=>modalMovBanco(conta, view));
   view.querySelectorAll('[data-delmov]').forEach(b=>b.addEventListener('click', async ()=>{
@@ -6884,11 +6885,16 @@ function modalSaldoInicial(conta, view){
     try{ await saveContas(); closeModal(); toast('Saldo guardado'); renderBancos(view, conta.id); }catch(e){ toast('Erro: '+e.message, true); }
   };
 }
-function modalTransferencia(conta, view){
-  const outras = DB.contas.filter(c=>c.ativa!=='Não' && c.id!==conta.id);
-  openModal(`<button class="modal-close" id="tr-close">&times;</button><h3>Transferir de ${esc(conta.nome)}</h3>
+function modalTransferencia(contaIni, view){
+  const ativas = DB.contas.filter(c=>c.ativa!=='Não');
+  if (ativas.length < 2){ toast('Precisas de pelo menos 2 contas ativas para transferir', true); return; }
+  const origem0 = (contaIni && contaIni.ativa!=='Não') ? contaIni : ativas[0];
+  const destino0 = ativas.find(c=>c.id!==origem0.id && Number(c.num)===2) || ativas.find(c=>c.id!==origem0.id);
+  const opts = sel => ativas.map(c=>`<option value="${c.id}" ${c.id===sel?'selected':''}>${esc(c.nome)} (${fmtMoney(saldoConta(c))})</option>`).join('');
+  openModal(`<button class="modal-close" id="tr-close">&times;</button><h3>⇄ Transferência entre contas</h3>
     <div class="form-grid">
-      <div class="field"><label>Para a conta</label><select id="tr-dest">${outras.map(c=>`<option value="${c.id}" ${Number(c.num)===2?'selected':''}>${esc(c.nome)}</option>`).join('')}</select></div>
+      <div class="field"><label>Da conta (sai)</label><select id="tr-orig">${opts(origem0.id)}</select></div>
+      <div class="field"><label>Para a conta (entra)</label><select id="tr-dest">${opts(destino0.id)}</select></div>
       <div class="field"><label>Valor (€)</label><input id="tr-val"></div>
       <div class="field"><label>Data</label><input type="date" id="tr-data" value="${todayISO()}"></div>
       <div class="field span-2"><label>Justificação <span class="req">*</span></label><input id="tr-just" placeholder="Obrigatória"></div>
@@ -6896,6 +6902,8 @@ function modalTransferencia(conta, view){
   document.getElementById('tr-close').onclick = document.getElementById('tr-cancel').onclick = closeModal;
   document.getElementById('tr-save').onclick = async ()=>{
     const v = numVal(document.getElementById('tr-val').value), just = document.getElementById('tr-just').value.trim(), dest = document.getElementById('tr-dest').value;
+    const conta = contaById(document.getElementById('tr-orig').value);
+    if (!conta || conta.id === dest){ toast('Escolhe duas contas diferentes', true); return; }
     if (!(v>0)){ toast('Indica um valor válido', true); return; }
     if (just.length<3){ toast('A justificação é obrigatória', true); return; }
     const d = document.getElementById('tr-data').value, dc = contaById(dest), t = uid(), por=(currentUser&&currentUser.nome)||'';
