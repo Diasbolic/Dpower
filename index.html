@@ -1687,8 +1687,8 @@ function dashCardsHTML(mc, mv){
     const dots = ETAPAS_OS.map((et,k)=> k===e ? `<span class="ck-dot cur" title="${et.n}">${et.i}</span>` : `<span class="ck-dot ${k<e?'done':''}"></span>`).join('');
     return `<div class="ck-card" data-goto="#os/${o.id}" data-osimg="${o.id}" title="OS ${o.id} — ${esc(c?c.nome:(o.clienteNomeLivre||''))}">
       <div class="ck-mat">${esc(v?v.matricula:(o.matriculaLivre||'OS '+o.id))}</div>
-      <div class="ck-mod">${temFoto&&v&&v.marca?iconeMarca(v.marca):''}${esc(v?((v.marca||'')+' '+(v.modelo||'')).trim():'')}</div>
-      <div class="ck-img">${temFoto?`<img alt="" src="${CAR_SVG}">`:carroMarcaHTML(v&&v.marca)}</div>
+      <div class="ck-mod">${v&&v.marca?iconeMarca(v.marca):''}${esc(v?((v.marca||'')+' '+(v.modelo||'')).trim():'')}</div>
+      <div class="ck-img"><img alt="" src="${CAR_SVG}"></div>
       <div class="ck-etapa">${ETAPAS_OS[e].n}</div>
       <div class="ck-track"><div class="fill" style="width:${pct}%"></div>${dots}</div>
       <div class="ck-val">${fmtMoney(valorOS(o))}</div>
