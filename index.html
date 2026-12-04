@@ -554,6 +554,14 @@ legend{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:1.
 .ck-stats div{padding:10px 14px;border-right:1px solid #eceef1;} .ck-stats div:last-child{border-right:0;}
 .ck-stats b{display:block;font-size:16px;font-family:var(--mono);} .ck-stats span{font-size:11px;color:#6b7580;text-transform:uppercase;letter-spacing:.6px;font-weight:700;}
 .fiz-box{border-left:4px solid #1d8fe0;}
+.ck-car{position:relative;display:inline-flex;max-width:100%;} .ck-car>img{max-height:70px;}
+.ck-car-logo .marca-logo-img,.ck-car-logo .marca-badge{margin:0;}
+.ck-car-logo{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);display:flex;}
+.ck-car-logo .marca-logo-img,.ck-car-logo .marca-badge{width:28px;height:28px;border-radius:50%;background:#fff;object-fit:contain;padding:2px;box-shadow:0 0 0 1.5px #8d97a3;font-size:10px;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;}
+.ck-car-logo .marca-badge{color:#fff;padding:0;}
+.ck-mod .marca-logo-img,.ck-mod .marca-badge{width:16px;height:16px;vertical-align:-3px;margin-right:4px;border-radius:3px;object-fit:contain;font-size:7px;display:inline-flex;align-items:center;justify-content:center;color:#fff;}
+.os-foto-canto{margin-top:8px;width:150px;height:98px;border-radius:10px;overflow:hidden;border:1px solid var(--border);background:#f1f3f5;display:flex;align-items:center;justify-content:center;cursor:pointer;position:relative;}
+.os-foto-canto img.ft{width:100%;height:100%;object-fit:cover;} .os-foto-canto .ck-car{padding:4px;} .os-foto-canto .ck-car>img{width:130px;height:auto;max-height:none;}
 </style></head>
 <body>
 
@@ -1661,6 +1669,7 @@ function etapaOS(o){
   return 0;
 }
 function valorOS(o){ return numVal(o.valorPagar) || totalMaterialOS(o); }
+function carroMarcaHTML(marca){ return `<span class="ck-car"><img alt="" src="${CAR_SVG}">${marca?`<span class="ck-car-logo">${iconeMarca(marca)}</span>`:''}</span>`; }
 let _dashFiltro = {q:'', etapa:-2, limite:60};
 function dashCardsHTML(mc, mv){
   const hoje = todayISO();
@@ -1674,12 +1683,12 @@ function dashCardsHTML(mc, mv){
     const v = mv.get(o.viaturaId), c = mc.get(o.clienteId);
     const d = o.criadoEm ? new Date(o.criadoEm) : null;
     const dia = o.dataRececao||'', hora = d&&!isNaN(d) ? d.toLocaleTimeString('pt-PT',{hour:'2-digit',minute:'2-digit'}) : '';
-    const pct = e/(ETAPAS_OS.length-1)*100;
+    const pct = e/(ETAPAS_OS.length-1)*100, temFoto = (o.fotos||[]).length>0;
     const dots = ETAPAS_OS.map((et,k)=> k===e ? `<span class="ck-dot cur" title="${et.n}">${et.i}</span>` : `<span class="ck-dot ${k<e?'done':''}"></span>`).join('');
     return `<div class="ck-card" data-goto="#os/${o.id}" data-osimg="${o.id}" title="OS ${o.id} — ${esc(c?c.nome:(o.clienteNomeLivre||''))}">
       <div class="ck-mat">${esc(v?v.matricula:(o.matriculaLivre||'OS '+o.id))}</div>
-      <div class="ck-mod">${esc(v?((v.marca||'')+' '+(v.modelo||'')).trim():'')}</div>
-      <div class="ck-img"><img alt="" src="${CAR_SVG}"></div>
+      <div class="ck-mod">${temFoto&&v&&v.marca?iconeMarca(v.marca):''}${esc(v?((v.marca||'')+' '+(v.modelo||'')).trim():'')}</div>
+      <div class="ck-img">${temFoto?`<img alt="" src="${CAR_SVG}">`:carroMarcaHTML(v&&v.marca)}</div>
       <div class="ck-etapa">${ETAPAS_OS[e].n}</div>
       <div class="ck-track"><div class="fill" style="width:${pct}%"></div>${dots}</div>
       <div class="ck-val">${fmtMoney(valorOS(o))}</div>
@@ -1737,12 +1746,13 @@ function renderDashboard(view){
       const io = new IntersectionObserver(es=>es.forEach(en=>{
         if (!en.isIntersecting) return; io.unobserve(en.target);
         const o = DB.ordens.find(x=>String(x.id)===en.target.dataset.osimg); const f = o && (o.fotos||[])[0]; if (!f) return;
-        carregarFotoURL(o.id, f.filename).then(u=>{ const im = en.target.querySelector('.ck-img img'); if (im && u) im.src = u; }).catch(()=>{});
+        carregarFotoURL(o.id, f.filename).then(u=>{ const im = en.target.querySelector('.ck-img img'); if (im && u){ im.src = u; im.style.maxHeight='72px'; } }).catch(()=>{});
       }),{rootMargin:'120px'});
       g.querySelectorAll('.ck-card').forEach(c=>io.observe(c));
     }
   };
   pintar();
+  carregarLogosMarcas().then(()=>{ if (view.isConnected && document.getElementById('ck-grid')) pintar(); });
   let t; document.getElementById('ck-q').addEventListener('input', e=>{ clearTimeout(t); t=setTimeout(()=>{ _dashFiltro.q = e.target.value; _dashFiltro.limite = 60; pintar(); }, 200); });
   view.querySelectorAll('.ck-chip').forEach(c=>c.addEventListener('click',()=>{ _dashFiltro.etapa = parseInt(c.dataset.et); _dashFiltro.limite = 60; view.querySelectorAll('.ck-chip').forEach(x=>x.classList.toggle('on', x===c)); pintar(); }));
 }
@@ -2902,6 +2912,7 @@ async function renderOSDetail(view, id){
       <div class="info">
         <h1><span class="os-badge" style="font-size:16px;">OS ${o.id}</span>${o.faturado==='Sim'&&o.fatSerie?` <span class="os-badge" style="font-size:14px;background:#2e7d32;color:#fff;" title="Série de faturação">🧾 ${esc(fatSerieLabel(o))}</span>`:''} &nbsp;${esc(c?c.nome:'')}</h1>
         <div class="meta">${esc(v?v.matricula:'')} · ${esc(v?v.marca:'')} ${esc(v?v.modelo:'')} · Receção ${fmtDate(o.dataRececao)}${tecnico ? ' · Técnico: ' + esc(tecnico.nome) : ''}</div>
+        <div class="os-foto-canto" id="os-foto-canto" title="${(o.fotos||[]).length?'Abrir fotos':''}">${(o.fotos||[]).length ? '<img class="ft" alt="">' : carroMarcaHTML(v&&v.marca)}</div>
       </div>
       <div style="display:flex;align-items:center;gap:10px;">
         <select id="det-estado" class="pill ${estadoClass(o.estado)}" style="border:none;font-family:inherit;padding:7px 12px;">
@@ -3079,6 +3090,11 @@ async function renderOSDetail(view, id){
   });
 
   // estado change (guarda logo)
+  { const fc = document.getElementById('os-foto-canto'), im = fc && fc.querySelector('img.ft');
+    if (fc && im){ const f = (o.fotoCapa && o.fotos.find(x=>x.filename===o.fotoCapa)) || o.fotos[0];
+      carregarFotoURL(o.id, f.filename).then(u=>{ if (u) im.src = u; else fc.innerHTML = carroMarcaHTML(v&&v.marca); }).catch(()=>{ fc.innerHTML = carroMarcaHTML(v&&v.marca); });
+      fc.addEventListener('click', ()=>{ const tb = document.querySelector('[data-tab="fotos"]'); if (tb) tb.click(); }); }
+    else if (fc && !o.fotos.length){ carregarLogosMarcas().then(()=>{ if (fc.isConnected) fc.innerHTML = carroMarcaHTML(v&&v.marca); }); } }
   document.getElementById('det-estado').addEventListener('change', async (e)=>{
     o.estado = e.target.value;
     await saveOrdens();
@@ -8599,15 +8615,17 @@ function ajustarFolhasA5(area){
   area.style.cssText = 'display:block;position:absolute;left:-99999px;top:0;width:'+W+'px;';
   area.querySelectorAll('.doc').forEach(d=>{
     if (d.parentElement !== area) return;
-    d.style.zoom = 1; const mh = d.style.minHeight; d.style.minHeight = '0';
-    const h = d.offsetHeight;
-    d.style.minHeight = mh;
-    if (h > H){
-      let z = Math.max(0.3, (H / h) * 0.985);
-      d.style.zoom = z.toFixed(4);
-      for (let i=0; i<12 && z>0.3 && d.getBoundingClientRect().height > H; i++){ z = Math.max(0.3, z*0.96); d.style.zoom = z.toFixed(4); }
+    const mh = d.style.minHeight; d.style.minHeight = '0'; d.style.zoom = 1; d.style.width = '';
+    const h0 = d.offsetHeight;
+    if (h0 > H){
+      // encolhe e alarga ao mesmo tempo (largura = folha / zoom) para o texto reflowar e a folha ficar toda aproveitada
+      const alt = z=>{ d.style.zoom = 1; d.style.width = (W/z)+'px'; return d.offsetHeight * z; };
+      let lo = 0.3, hi = 1, best = 0.3;
+      for (let k=0; k<14; k++){ const m = (lo+hi)/2; if (alt(m) <= H*0.985){ best = m; lo = m; } else hi = m; }
+      d.style.width = (W/best)+'px'; d.style.zoom = best.toFixed(4);
     }
-    d.dataset.h = Math.round(h/mm);
+    d.style.minHeight = mh;
+    d.dataset.h = Math.round(h0/mm);
   });
   if (old === null) area.removeAttribute('style'); else area.setAttribute('style', old);
 }
