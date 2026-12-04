@@ -8739,7 +8739,7 @@ function htmlFolhaDeObra(o, quebraPagina){
     <div class="doc-foot">DPOWER — Automotive Engineering · Documento gerado a ${fmtDate(new Date().toISOString())}</div>
   </div>`;
 }
-function imprimirFolhaDeObra(o){ imprimir(htmlFolhaDeObra(o, false)); }
+function imprimirFolhaDeObra(o){ const chk = confirm('Imprimir também a Checklist?\n\nOK = Sim: a checklist sai no verso da folha — escolhe "Frente e verso" na janela de impressão.\nCancelar = Não, só a Folha de Obra.'); imprimir(htmlFolhaDeObra(o, false) + (chk ? paginaChecklist(o) : '')); }
 
 const CHECKLIST_ITENS = [
   'FARÓIS e LÂMPADAS','LIMPA VIDROS ESCOVAS','NÍVEL LÍQUIDO LIMPA VIDROS','BUZINA',
@@ -8891,20 +8891,26 @@ function perguntarContaPagamento(){
       <div id="cp-lista" style="display:flex;flex-direction:column;gap:8px;">${opc.length?opc.map(c=>`
         <label class="cp-card" style="display:flex;gap:10px;align-items:center;border:2px solid ${Number(c.num)===2?'var(--orange)':'var(--border)'};border-radius:8px;padding:10px 12px;cursor:pointer;">
           <input type="radio" name="cp-perfil" value="${c.id}" ${Number(c.num)===2?'checked':''}><div><b>${esc(c.nome)}</b><div class="hint" style="margin:0;">${esc(c.iban)}</div></div></label>`).join(''):'<p class="hint">Não há contas com IBAN. Cria-as em Contas Bancárias.</p>'}</div>
-      <label style="display:flex;align-items:center;gap:8px;margin-top:12px;font-weight:600;cursor:pointer;"><input type="checkbox" id="cp-checklist" checked> Imprimir também a Checklist</label>
+      <div style="margin-top:14px;font-weight:700;">Imprimir também a Checklist?</div>
+      <div style="display:flex;gap:18px;margin-top:6px;font-weight:600;">
+        <label style="cursor:pointer;display:flex;align-items:center;gap:6px;"><input type="radio" name="cp-chk" value="sim"> Sim</label>
+        <label style="cursor:pointer;display:flex;align-items:center;gap:6px;"><input type="radio" name="cp-chk" value="nao" checked> Não</label>
+      </div>
+      <p class="hint" id="cp-duplex" style="display:none;margin:8px 0 0;">🔁 A checklist fica no <b>verso</b> da folha. Na janela de impressão escolhe <b>Frente e verso</b> (margem pelo lado curto/longo conforme a tua impressora).</p>
       <div class="form-actions"><button class="btn ghost" id="cp-cancel">Cancelar</button><button class="btn orange" id="cp-ok">🖨️ Imprimir</button></div>`, 560);
     const lista = document.getElementById('cp-lista');
     lista.querySelectorAll('input[name=cp-perfil]').forEach(r=>r.addEventListener('change',()=>{
       lista.querySelectorAll('.cp-card').forEach(c=>c.style.borderColor='var(--border)');
       r.closest('.cp-card').style.borderColor='var(--orange)';
     }));
+    document.querySelectorAll('input[name=cp-chk]').forEach(r=>r.addEventListener('change',()=>{ document.getElementById('cp-duplex').style.display = document.querySelector('input[name=cp-chk]:checked').value==='sim' ? '' : 'none'; }));
     const fechar = v=>{ closeModal(); resolve(v); };
     document.getElementById('cp-close').addEventListener('click',()=>fechar(null));
     document.getElementById('cp-cancel').addEventListener('click',()=>fechar(null));
     document.getElementById('cp-ok').addEventListener('click', ()=>{
       const r = lista.querySelector('input[name=cp-perfil]:checked'); if (!r){ toast('Escolhe a conta a apresentar', true); return; }
       const c = contaById(r.value);
-      fechar({iban:c.iban, mbway:numMBWay(), titular:c.nome, checklist:document.getElementById('cp-checklist').checked});
+      fechar({iban:c.iban, mbway:numMBWay(), titular:c.nome, checklist:(document.querySelector('input[name=cp-chk]:checked')||{}).value==='sim'});
     });
   });
 }
@@ -8918,7 +8924,7 @@ async function imprimirTudoA5(o){
   const conta = await perguntarContaPagamento(); if (!conta) return;
   contaPagamentoAtual = conta;
   const fotosHtml = await fotosParaImprimirHTML(o);
-  imprimir(htmlFolhaDeObra(o, false) + htmlFolhaDeEntrega(o, true, fotosHtml) + (conta.checklist ? paginaChecklist(o) : ''));
+  imprimir(htmlFolhaDeObra(o, false) + (conta.checklist ? paginaChecklist(o) : '') + htmlFolhaDeEntrega(o, true, fotosHtml));  // com checklist: obra (frente) + checklist (verso), depois a entrega
 }
 
 </script>
