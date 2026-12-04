@@ -528,7 +528,33 @@ legend{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:1.
   #nav .primary-btn{min-height:0;}
 }
 </style>
-</head>
+<style id="ck-css">
+.ck-top{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:14px;}
+.ck-tile{background:#fff;border:1px solid var(--border);border-radius:10px;padding:10px 14px;}
+.ck-tile .n{font-size:20px;font-weight:800;font-family:var(--mono);} .ck-tile .l{font-size:11px;color:var(--text-light);text-transform:uppercase;letter-spacing:.8px;font-weight:700;}
+.ck-tile.dark{background:#2b3138;color:#fff;border-color:#2b3138;} .ck-tile.dark .l{color:#aab3bd;} .ck-tile.blue{background:#1d6fd1;color:#fff;border-color:#1d6fd1;} .ck-tile.blue .l{color:#d3e5fb;}
+.ck-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px;}
+.ck-bar input{flex:1;min-width:180px;padding:9px 12px;border:1px solid var(--border);border-radius:8px;font:inherit;}
+.ck-chip{border:1px solid var(--border);background:#fff;border-radius:999px;padding:6px 12px;font-size:12.5px;font-weight:700;cursor:pointer;color:#44505c;}
+.ck-chip.on{background:#2b3138;color:#fff;border-color:#2b3138;}
+.ck-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:16px;}
+.ck-card{background:#fff;border-radius:12px;box-shadow:0 2px 8px rgba(20,30,40,.12);padding:12px 12px 8px;cursor:pointer;text-align:center;transition:transform .12s,box-shadow .12s;display:flex;flex-direction:column;}
+.ck-card:hover{transform:translateY(-2px);box-shadow:0 6px 16px rgba(20,30,40,.18);}
+.ck-mat{font-weight:800;font-size:16px;letter-spacing:.3px;} .ck-mod{font-size:12px;color:#6b7580;min-height:16px;}
+.ck-img{height:74px;display:flex;align-items:center;justify-content:center;margin:6px 0;} .ck-img img{max-height:70px;max-width:100%;object-fit:contain;border-radius:6px;}
+.ck-etapa{font-size:12px;font-weight:700;color:#3b4550;margin-bottom:6px;}
+.ck-track{position:relative;display:flex;justify-content:space-between;align-items:center;margin:4px 6px 8px;height:34px;}
+.ck-track:before{content:"";position:absolute;left:0;right:0;top:50%;height:3px;background:#d9dde2;transform:translateY(-50%);border-radius:2px;}
+.ck-track .fill{position:absolute;left:0;top:50%;height:3px;background:#2b3138;transform:translateY(-50%);border-radius:2px;}
+.ck-dot{position:relative;width:9px;height:9px;border-radius:50%;background:#d9dde2;z-index:1;} .ck-dot.done{background:#2b3138;}
+.ck-dot.cur{width:32px;height:32px;background:#fff;border:3px solid #5b5fc7;display:flex;align-items:center;justify-content:center;font-size:15px;box-shadow:0 1px 4px rgba(0,0,0,.2);}
+.ck-val{font-weight:800;font-size:18px;color:#1d8fe0;margin:2px 0 6px;font-family:var(--mono);}
+.ck-foot{display:flex;justify-content:space-between;font-size:12px;color:#56616c;border-top:1px solid #eceef1;padding-top:7px;margin-top:auto;}
+.ck-stats{margin-top:18px;background:#fff;border:1px solid var(--border);border-radius:10px;box-shadow:0 -2px 10px rgba(0,0,0,.08);display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));}
+.ck-stats div{padding:10px 14px;border-right:1px solid #eceef1;} .ck-stats div:last-child{border-right:0;}
+.ck-stats b{display:block;font-size:16px;font-family:var(--mono);} .ck-stats span{font-size:11px;color:#6b7580;text-transform:uppercase;letter-spacing:.6px;font-weight:700;}
+.fiz-box{border-left:4px solid #1d8fe0;}
+</style></head>
 <body>
 
 <!-- ============ SETUP SCREEN ============ -->
@@ -1622,33 +1648,103 @@ function router(){
 /* =========================================================
    DASHBOARD
    ========================================================= */
+const CAR_SVG = 'data:image/svg+xml;utf8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 80"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e3e7ec"/><stop offset="1" stop-color="#aeb6c0"/></linearGradient></defs><path d="M12 56c0-8 3-12 10-14l22-6 20-17c3-3 7-4 12-4h40c6 0 10 2 14 6l17 15 25 5c6 2 10 6 10 12v8c0 3-2 5-5 5h-12a18 18 0 0 0-36 0H77a18 18 0 0 0-36 0H17c-3 0-5-2-5-5z" fill="url(#g)" stroke="#8d97a3" stroke-width="2"/><path d="M70 22h50l16 14H56z" fill="#6f8fb0" opacity=".55"/><circle cx="59" cy="62" r="13" fill="#2b3138"/><circle cx="59" cy="62" r="6" fill="#cfd5dc"/><circle cx="153" cy="62" r="13" fill="#2b3138"/><circle cx="153" cy="62" r="6" fill="#cfd5dc"/></svg>');
+const ETAPAS_OS = [{n:'Receção',i:'📥'},{n:'Diagnóstico',i:'🔍'},{n:'Execução de Serviços',i:'🔧'},{n:'Entrega',i:'🤝'},{n:'Faturação',i:'🧾'}];
+function etapaOS(o){
+  const e = o.estado;
+  if (e==='Cancelado') return -1;
+  if (e==='Em Receção'||e==='Pendente') return 0;
+  if (e==='Em Análise / Diagnóstico'||e==='Aguardar material') return 1;
+  if (e==='Em Preparação para Início dos Trabalhos'||e==='Em curso') return 2;
+  if (e==='Em Preparação para Entrega'||e==='Concluído') return 3;
+  if (e==='Entregue') return o.faturado==='Sim' ? -1 : 4;
+  return 0;
+}
+function valorOS(o){ return numVal(o.valorPagar) || totalMaterialOS(o); }
+let _dashFiltro = {q:'', etapa:-2, limite:60};
+function dashCardsHTML(mc, mv){
+  const hoje = todayISO();
+  let lista = DB.ordens.map(o=>({o, e:etapaOS(o)})).filter(x=>x.e>=0);
+  if (_dashFiltro.etapa>=0) lista = lista.filter(x=>x.e===_dashFiltro.etapa);
+  const q = _dashFiltro.q.trim().toLowerCase();
+  if (q) lista = lista.filter(x=>{ const v=mv.get(x.o.viaturaId), c=mc.get(x.o.clienteId); return String(x.o.id).includes(q) || ((v&&v.matricula)||x.o.matriculaLivre||'').toLowerCase().includes(q) || ((c&&c.nome)||x.o.clienteNomeLivre||'').toLowerCase().includes(q) || ((v&&(v.marca+' '+v.modelo))||'').toLowerCase().includes(q); });
+  lista.sort((a,b)=>b.o.id-a.o.id);
+  const total = lista.length; lista = lista.slice(0,_dashFiltro.limite);
+  const html = lista.map(({o,e})=>{
+    const v = mv.get(o.viaturaId), c = mc.get(o.clienteId);
+    const d = o.criadoEm ? new Date(o.criadoEm) : null;
+    const dia = o.dataRececao||'', hora = d&&!isNaN(d) ? d.toLocaleTimeString('pt-PT',{hour:'2-digit',minute:'2-digit'}) : '';
+    const pct = e/(ETAPAS_OS.length-1)*100;
+    const dots = ETAPAS_OS.map((et,k)=> k===e ? `<span class="ck-dot cur" title="${et.n}">${et.i}</span>` : `<span class="ck-dot ${k<e?'done':''}"></span>`).join('');
+    return `<div class="ck-card" data-goto="#os/${o.id}" data-osimg="${o.id}" title="OS ${o.id} — ${esc(c?c.nome:(o.clienteNomeLivre||''))}">
+      <div class="ck-mat">${esc(v?v.matricula:(o.matriculaLivre||'OS '+o.id))}</div>
+      <div class="ck-mod">${esc(v?((v.marca||'')+' '+(v.modelo||'')).trim():'')}</div>
+      <div class="ck-img"><img alt="" src="${CAR_SVG}"></div>
+      <div class="ck-etapa">${ETAPAS_OS[e].n}</div>
+      <div class="ck-track"><div class="fill" style="width:${pct}%"></div>${dots}</div>
+      <div class="ck-val">${fmtMoney(valorOS(o))}</div>
+      <div class="ck-foot"><span>📅 ${dia===hoje?'hoje':fmtDate(dia)}</span><span>${hora}</span></div>
+    </div>`;
+  }).join('');
+  return {html, total, mostrados: lista.length};
+}
 function renderDashboard(view){
-  const abertas = DB.ordens.filter(o => !['Concluído','Entregue','Cancelado'].includes(o.estado));
-  const concluidas = DB.ordens.filter(o => o.estado==='Concluído' || o.estado==='Entregue');
-  const recentes = [...DB.ordens].sort((a,b)=>b.id-a.id).slice(0,8);
-
+  const mc = new Map(DB.clientes.map(c=>[c.id,c])), mv = new Map(DB.viaturas.map(v=>[v.id,v]));
+  const hoje = todayISO(), ano = hoje.slice(0,4);
+  const ativas = DB.ordens.filter(o=>etapaOS(o)>=0);
+  const porEtapa = ETAPAS_OS.map((_,k)=>ativas.filter(o=>etapaOS(o)===k).length);
+  const orcPend = DB.orcamentos.filter(x=>x.estado==='Pendente').length, orcAprov = DB.orcamentos.filter(x=>x.estado==='Aprovado').length;
+  const paraHoje = DB.ordens.filter(o=>(o.dataEntrega===hoje) || (o.dataRececao===hoje && etapaOS(o)>=0)).length;
+  const dataFat = o=>o.fatData||o.dataEntrega||o.dataRececao||'';
+  const fatAno = DB.ordens.filter(o=>o.faturado==='Sim' && dataFat(o).startsWith(ano)).reduce((a,o)=>a+valorOS(o),0);
+  const fatDia = DB.ordens.filter(o=>o.faturado==='Sim' && dataFat(o)===hoje).reduce((a,o)=>a+valorOS(o),0);
+  const porFaturar = DB.ordens.filter(o=>o.faturado!=='Sim' && ['Concluído','Entregue'].includes(o.estado));
+  const porReceber = DB.ordens.filter(o=>o.estado!=='Cancelado').reduce((a,o)=>a+Math.max(0,(o.faturado==='Sim'||['Concluído','Entregue'].includes(o.estado)?valorOS(o):0)-numVal(o.valorPago)),0);
   view.innerHTML = `
-    <div class="page-head">
-      <div><div class="eyebrow">Visão geral</div><h1>Dashboard</h1></div>
-      <a href="#nova-os" class="btn orange">+ Nova Ordem de Serviço</a>
+    <div class="page-head"><div><div class="eyebrow">Visão geral</div><h1>Oficina</h1></div>
+      <a href="#nova-os" class="btn orange">+ Nova Ordem de Serviço</a></div>
+    <div class="ck-top">
+      <div class="ck-tile dark"><div class="n">${orcPend}</div><div class="l">Orçamentos por aprovar</div></div>
+      <div class="ck-tile blue"><div class="n">${orcAprov}</div><div class="l">Orçamentos aprovados</div></div>
+      <div class="ck-tile blue"><div class="n">${paraHoje}</div><div class="l">Para hoje</div></div>
+      <div class="ck-tile"><div class="n">${fmtMoney(fatAno)}</div><div class="l">Faturado no ano</div></div>
+      <div class="ck-tile"><div class="n">${fmtMoney(fatDia)}</div><div class="l">Faturado hoje</div></div>
     </div>
-    <div class="kpis">
-      <div class="kpi orange"><div class="num">${abertas.length}</div><div class="lbl">OS em aberto</div></div>
-      <div class="kpi green"><div class="num">${concluidas.length}</div><div class="lbl">OS concluídas</div></div>
-      <div class="kpi blue"><div class="num">${DB.clientes.length}</div><div class="lbl">Clientes</div></div>
-      <div class="kpi amber"><div class="num">${DB.viaturas.length}</div><div class="lbl">Viaturas</div></div>
+    <div class="ck-bar">
+      <input id="ck-q" placeholder="🔎 Pesquisar matrícula, cliente, marca ou nº da OS…" value="${esc(_dashFiltro.q)}" autocomplete="off">
+      <span class="ck-chip ${_dashFiltro.etapa===-2?'on':''}" data-et="-2">Todas ${ativas.length}</span>
+      ${ETAPAS_OS.map((et,k)=>`<span class="ck-chip ${_dashFiltro.etapa===k?'on':''}" data-et="${k}">${et.i} ${et.n} ${porEtapa[k]}</span>`).join('')}
     </div>
-    <div class="card">
-      <h3>Últimas ordens de serviço</h3>
-      <table>
-        <thead><tr><th>OS</th><th>Cliente</th><th>Viatura</th><th>Serviço</th><th>Estado</th><th></th></tr></thead>
-        <tbody>
-          ${recentes.length ? recentes.map(rowOS).join('') : `<tr class="empty-row"><td colspan="6">Ainda não há ordens de serviço. <a href="#nova-os">Criar a primeira →</a></td></tr>`}
-        </tbody>
-      </table>
-    </div>
-  `;
-  bindRowLinks(view);
+    <div id="ck-grid" class="ck-grid"></div>
+    <div id="ck-mais" style="text-align:center;margin:14px 0;"></div>
+    <div class="ck-stats">
+      <div><b>${DB.clientes.length}</b><span>Clientes</span></div>
+      <div><b>${DB.viaturas.length}</b><span>Viaturas</span></div>
+      <div><b>${ativas.length}</b><span>OS em curso</span></div>
+      <div><b style="color:var(--orange)">${porFaturar.length}</b><span>Por faturar</span></div>
+      <div><b>${fmtMoney(porReceber)}</b><span>Por receber</span></div>
+      <div><b>${fmtMoney(saldoTotalContas())}</b><span>Saldo em contas</span></div>
+    </div>`;
+  const pintar = ()=>{
+    const r = dashCardsHTML(mc, mv), g = document.getElementById('ck-grid'); if (!g) return;
+    g.innerHTML = r.html || '<div class="empty-state" style="grid-column:1/-1;"><div class="big">🚗</div><h3>Sem ordens nesta vista</h3></div>';
+    g.querySelectorAll('.ck-card').forEach(c=>c.addEventListener('click',()=>{ location.hash=c.dataset.goto; }));
+    const m = document.getElementById('ck-mais');
+    m.innerHTML = r.total>r.mostrados ? `<button class="btn ghost" id="ck-mais-btn">Mostrar mais (${r.total-r.mostrados})</button>` : '';
+    const mb = document.getElementById('ck-mais-btn'); if (mb) mb.onclick = ()=>{ _dashFiltro.limite += 60; pintar(); };
+    // fotos reais das viaturas, só para os cartões visíveis
+    if ('IntersectionObserver' in window){
+      const io = new IntersectionObserver(es=>es.forEach(en=>{
+        if (!en.isIntersecting) return; io.unobserve(en.target);
+        const o = DB.ordens.find(x=>String(x.id)===en.target.dataset.osimg); const f = o && (o.fotos||[])[0]; if (!f) return;
+        carregarFotoURL(o.id, f.filename).then(u=>{ const im = en.target.querySelector('.ck-img img'); if (im && u) im.src = u; }).catch(()=>{});
+      }),{rootMargin:'120px'});
+      g.querySelectorAll('.ck-card').forEach(c=>io.observe(c));
+    }
+  };
+  pintar();
+  let t; document.getElementById('ck-q').addEventListener('input', e=>{ clearTimeout(t); t=setTimeout(()=>{ _dashFiltro.q = e.target.value; _dashFiltro.limite = 60; pintar(); }, 200); });
+  view.querySelectorAll('.ck-chip').forEach(c=>c.addEventListener('click',()=>{ _dashFiltro.etapa = parseInt(c.dataset.et); _dashFiltro.limite = 60; view.querySelectorAll('.ck-chip').forEach(x=>x.classList.toggle('on', x===c)); pintar(); }));
 }
 function rowOS(o, mc, mv){
   const c = (mc instanceof Map) ? mc.get(o.clienteId) : clienteById(o.clienteId), v = (mv instanceof Map) ? mv.get(o.viaturaId) : viaturaById(o.viaturaId);
@@ -2968,6 +3064,7 @@ async function renderOSDetail(view, id){
         </div>
       </div>
       <div class="form-actions"><button class="btn orange" id="btn-save-entrega">Guardar alterações</button></div>
+      <div class="card fiz-box" id="fiz-box">${fizPanelHTML(o)}</div>
     </div>
   `;
 
@@ -3038,6 +3135,7 @@ async function renderOSDetail(view, id){
     toast('Alterações guardadas');
   });
 
+  fizBind(o, view);
   // método de pagamento -> contas permitidas
   document.getElementById('e-metodo').addEventListener('change', e=>{
     document.getElementById('e-conta').innerHTML = optionsContasMetodo(e.target.value, '');
@@ -5895,6 +5993,7 @@ function renderGestaoFinanceira(view){
       <button class="tab-btn" data-tab="fin-rel">📈 Relatórios</button>
       <button class="tab-btn" data-tab="fin-fat">Faturação</button>
       <button class="tab-btn" data-tab="fin-analise">Análise</button>
+      <button class="tab-btn" data-tab="fin-iva" data-modo="simples">🏛️ IVA e Finanças</button>
     </div>
 
     <div class="tabpanel" id="tab-fin-simples"><div id="fin-simples-conteudo"></div></div>
@@ -5936,6 +6035,7 @@ function renderGestaoFinanceira(view){
 
     <div class="tabpanel" id="tab-fin-rel"><div id="fin-rel-conteudo"></div></div>
 
+    <div class="tabpanel" id="tab-fin-iva"><div id="fin-iva-conteudo"></div></div>
     <div class="tabpanel" id="tab-fin-fat"><div id="fin-fat-conteudo"></div></div>
 
     <div class="tabpanel" id="tab-fin-analise">
@@ -5960,6 +6060,7 @@ function renderGestaoFinanceira(view){
       document.getElementById('tab-'+btn.dataset.tab).classList.add('active');
       if (btn.dataset.tab === 'fin-rel') renderRelatorios();
       if (btn.dataset.tab === 'fin-contas') renderFinContas();
+      if (btn.dataset.tab === 'fin-iva') renderFinIVA();
       if (btn.dataset.tab === 'fin-simples') renderFinSimples();
     });
   });
@@ -6016,6 +6117,72 @@ function renderFinContas(){
   document.getElementById('fc-ano').onchange = e=>{ _finCtaFiltro.ano = e.target.value; renderFinContas(); };
   document.getElementById('fc-mes').onchange = e=>{ _finCtaFiltro.mes = e.target.value; renderFinContas(); };
   document.getElementById('fc-print').onclick = ()=> imprimir(`<div style="font-family:Arial;padding:20px;"><h2>DPOWER — Relatório de Contas (${f.mes?MESES_LONGO[parseInt(f.mes)-1]+' de ':''}${f.ano})</h2>${el.querySelector('table').outerHTML}<h3>Últimos movimentos</h3>${el.querySelectorAll('table')[1].outerHTML}</div>`);
+}
+let _ivaFiltro = {ano:String(new Date().getFullYear()), per:''};
+function _noPer(data, f){ if (!data || data.slice(0,4)!==f.ano) return false; if (!f.per) return true; const m = parseInt(data.slice(5,7)); return Math.ceil(m/3)===parseInt(f.per); }
+function osFaturaData(o){ return o.fatData||o.dataEntrega||o.dataRececao||''; }
+function exportarMapaContabilista(f){
+  const q = v=>'"'+String(v??'').replace(/"/g,'""')+'"', n = v=>(Math.round(v*100)/100).toFixed(2).replace('.',',');
+  const L = [['Tipo','Data','Documento','Perfil','Terceiro','NIF','Base','IVA','Total','Método','Conta','Ref.'].map(q).join(';')];
+  DB.ordens.filter(o=>o.faturado==='Sim' && _noPer(osFaturaData(o),f)).sort((a,b)=>osFaturaData(a).localeCompare(osFaturaData(b))).forEach(o=>{
+    const c = clienteById(o.clienteId), t = valorOS(o), tx = o.fatIvaTaxa??ivaTaxa(), b = baseIva(t,tx), ct = contaById(o.contaId);
+    L.push(['Venda',osFaturaData(o),o.fatNumero||fatSerieLabel(o),o.fatPerfil||'DPOWER',c?c.nome:(o.clienteNomeLivre||''),(c&&c.nif)||'',n(b),n(t-b),n(t),o.metodoPag||'',ct?ct.nome:'','OS '+o.id].map(q).join(';'));
+  });
+  DB.despesas.filter(d=>_noPer(d.data||'',f)).sort((a,b)=>(a.data||'').localeCompare(b.data||'')).forEach(d=>{
+    const t = numVal(d.valor), iva = numVal(d.ivaValor), ct = contaById(d.contaId);
+    L.push(['Despesa',d.data,d.docFornecedor||'','',d.categoria+(d.descricao?' — '+d.descricao:''),'',n(t-iva),n(iva),n(t),'',ct?ct.nome:'',''].map(q).join(';'));
+  });
+  const blob = new Blob(['\ufeff'+L.join('\r\n')],{type:'text/csv;charset=utf-8'}); const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = `DPOWER-mapa-contabilista-${f.ano}${f.per?'-T'+f.per:''}.csv`; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500);
+}
+function renderFinIVA(){
+  const el = document.getElementById('fin-iva-conteudo'); if (!el) return; vizTipInit();
+  const f = _ivaFiltro, t = ivaTaxa();
+  const fat = DB.ordens.filter(o=>o.faturado==='Sim' && _noPer(osFaturaData(o),f));
+  const tot = o=>valorOS(o), tx = o=>o.fatIvaTaxa??t;
+  const liqBase = fat.reduce((a,o)=>a+baseIva(tot(o),tx(o)),0), liqIva = fat.reduce((a,o)=>a+tot(o)-baseIva(tot(o),tx(o)),0);
+  const desp = DB.despesas.filter(d=>_noPer(d.data||'',f));
+  const dedIva = desp.reduce((a,d)=>a+numVal(d.ivaValor),0), despSemIva = desp.filter(d=>d.ivaValor===''||d.ivaValor===undefined).length;
+  const aEntregar = liqIva - dedIva;
+  const porPerfil = ['DPOWER','Tânia'].map(p=>{ const l = fat.filter(o=>(o.fatPerfil||'DPOWER')===p); return {p, n:l.length, total:l.reduce((a,o)=>a+tot(o),0), iva:l.reduce((a,o)=>a+tot(o)-baseIva(tot(o),tx(o)),0)}; });
+  const entreguesSemFatura = DB.ordens.filter(o=>o.estado==='Entregue' && o.faturado!=='Sim');
+  const fatSemNum = DB.ordens.filter(o=>o.faturado==='Sim' && !o.fatNumero);
+  const pagoSemConta = DB.ordens.filter(o=>numVal(o.valorPago)>0 && (!o.contaId || !o.metodoPag));
+  const despSemConta = DB.despesas.filter(d=>!d.contaId);
+  const prontas = DB.ordens.filter(o=>o.fizPendente);
+  const porReceber = DB.ordens.filter(o=>o.faturado==='Sim').reduce((a,o)=>a+Math.max(0,tot(o)-numVal(o.valorPago)),0);
+  const chk = (n,txt,ok,link)=>`<tr><td style="width:34px;">${n?'⚠️':'✅'}</td><td>${txt}</td><td style="text-align:right;font-weight:700;">${n}</td><td style="text-align:right;">${n&&link?`<a href="${link}">ver</a>`:''}</td></tr>`;
+  el.innerHTML = `
+    <div class="viz-toolbar"><div class="viz-filtros"><label>Período</label>
+      <select id="iv-ano">${anosDisponiveisRel().map(a=>`<option ${a===f.ano?'selected':''}>${a}</option>`).join('')}</select>
+      <select id="iv-per"><option value="">Ano completo</option>${[1,2,3,4].map(n=>`<option value="${n}" ${f.per==String(n)?'selected':''}>${n}º trimestre</option>`).join('')}</select>
+      <label>IVA</label><select id="iv-taxa">${[23,13,6,0].map(x=>`<option ${x===t?'selected':''}>${x}</option>`).join('')}</select>%</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn small" id="iv-csv">⬇️ Mapa para o contabilista (CSV)</button></div></div>
+    <div class="kpis">
+      ${kpiRel('blue', fmtMoney(liqBase), 'Vendas (base)', `${fat.length} faturas`)}
+      ${kpiRel('orange', fmtMoney(liqIva), 'IVA liquidado', '')}
+      ${kpiRel('green', fmtMoney(dedIva), 'IVA dedutível', despSemIva?`${despSemIva} despesas sem IVA indicado`:'')}
+      ${kpiRel(aEntregar>=0?'amber':'green', (aEntregar>=0?'':'−')+fmtMoney(Math.abs(aEntregar)), aEntregar>=0?'IVA a entregar (estimado)':'IVA a recuperar (estimado)', '')}
+    </div>
+    <div class="card"><h3 style="margin-top:0;">Por perfil de faturação (NIF)</h3><table><thead><tr><th>Perfil</th><th style="text-align:right;">Faturas</th><th style="text-align:right;">Total</th><th style="text-align:right;">IVA</th></tr></thead><tbody>
+      ${porPerfil.map(x=>`<tr><td>${x.p}</td><td style="text-align:right;">${x.n}</td><td style="text-align:right;">${fmtMoney(x.total)}</td><td style="text-align:right;">${fmtMoney(x.iva)}</td></tr>`).join('')}</tbody></table></div>
+    <div class="card"><h3 style="margin-top:0;">Verificações (tudo ligado e certo)</h3><table><tbody>
+      ${chk(prontas.length,'OS prontas a faturar no FIZ',0,'#ordens')}
+      ${chk(entreguesSemFatura.length,'OS entregues ainda sem fatura',0,'#ordens')}
+      ${chk(fatSemNum.length,'OS marcadas como faturadas sem nº de fatura',0,'#faturacao')}
+      ${chk(pagoSemConta.length,'Recebimentos sem método ou conta',0,'#ordens')}
+      ${chk(despSemConta.length,'Despesas sem conta de saída',0,'#financas')}
+      ${chk(despSemIva,'Despesas sem IVA dedutível indicado (período)',0,'')}
+    </tbody></table><p class="hint" style="margin-bottom:0;">Por receber (faturado e ainda não pago): <b>${fmtMoney(porReceber)}</b>. O IVA é estimado a partir dos totais (IVA incluído) e das despesas; confirma sempre com o contabilista.</p></div>
+    <div class="card"><h3 style="margin-top:0;">Ligações rápidas</h3><div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <a class="btn ghost small" href="https://fiz.co" target="_blank" rel="noopener">FIZ ↗</a>
+      <a class="btn ghost small" href="https://www.portaldasfinancas.gov.pt" target="_blank" rel="noopener">Portal das Finanças ↗</a>
+      <a class="btn ghost small" href="https://faturas.portaldasfinancas.gov.pt" target="_blank" rel="noopener">e-Fatura ↗</a></div>
+      <p class="hint" style="margin-bottom:0;">As declarações e pagamentos nas Finanças fazem-se sempre à mão. Peça no chat: "confere o e-Fatura" ou "fatura as OS prontas" e trato do resto, com a tua confirmação.</p></div>`;
+  document.getElementById('iv-ano').onchange = e=>{ _ivaFiltro.ano = e.target.value; renderFinIVA(); };
+  document.getElementById('iv-per').onchange = e=>{ _ivaFiltro.per = e.target.value; renderFinIVA(); };
+  document.getElementById('iv-taxa').onchange = e=>{ lsSet('ivaTaxa', e.target.value); renderFinIVA(); };
+  document.getElementById('iv-csv').onclick = ()=>exportarMapaContabilista(_ivaFiltro);
 }
 function renderFinSimples(){
   const el = document.getElementById('fin-simples-conteudo'); if (!el) return;
@@ -6192,6 +6359,8 @@ function abrirModalDespesa(id){
         ${d?.fotoFilename ? '<button class="btn small ghost" id="md-ver-foto" style="margin-top:6px;">Ver foto guardada</button>' : ''}</div>
       <div class="field span-2"><p class="hint" id="md-ia-status" style="margin:0;"></p></div>
       <div class="field"><label>Conta de onde sai <span class="req">*</span></label><select id="md-conta">${optionsContasObrig(d?.contaId)}</select></div>
+      <div class="field"><label>IVA dedutível (€)</label><input id="md-iva" value="${esc(d?.ivaValor ?? '')}" placeholder="da fatura do fornecedor"></div>
+      <div class="field"><label>Nº fatura / NIF fornecedor</label><input id="md-docf" value="${esc(d?.docFornecedor||'')}" placeholder="ex: FT 123 · NIF 5xxxxxxxx"></div>
       <div class="field"><label>Obra elétrica (opcional)</label><select id="md-obra"><option value="">—</option>${DB.obras.slice().sort((a,b)=>b.id-a.id).map(ob=>`<option value="${ob.id}" ${d?.obraId===ob.id?'selected':''}>OB ${ob.id} — ${esc(obraNomeCliente(ob))} ${esc(ob.titulo||'')}</option>`).join('')}</select></div>
     </div>
     <div class="form-actions">
@@ -6231,6 +6400,7 @@ function abrirModalDespesa(id){
       descricao: document.getElementById('md-descricao').value.trim(),
       valor,
       contaId: document.getElementById('md-conta').value,
+      ivaValor: document.getElementById('md-iva').value.trim(), docFornecedor: document.getElementById('md-docf').value.trim(),
       obraId: document.getElementById('md-obra').value ? Number(document.getElementById('md-obra').value) : '',
     };
     if (d){ Object.assign(d, data); } else { data.id = uid(); DB.despesas.push(data); }
@@ -6425,6 +6595,63 @@ async function apagarFotoDaObra(id, filename){
   o.fotos = o.fotos.filter(f=>f.filename!==filename);
   o.fotosImpressao = (o.fotosImpressao||[]).filter(f=>f!==filename);
   await saveObras();
+}
+/* ---------- Faturação FIZ (preparação + registo) ---------- */
+function ivaTaxa(){ const t = parseFloat(lsGet('ivaTaxa')); return isNaN(t) ? 23 : t; }
+function baseIva(total, t){ t = (t===undefined?ivaTaxa():t); return total/(1+t/100); }
+function fizLinhas(o){
+  const ms = (o.materiais||[]).filter(m=>m && (m.descricao||m.codigo));
+  return ms.map(m=>({d:(m.descricao||m.codigo||'').trim(), q:parseFloat(m.quantidade)||1, v:numVal(m.valor!==undefined?m.valor:(m.valorCliente!==undefined?m.valorCliente:0))}));
+}
+function fizTexto(o){
+  const c = clienteById(o.clienteId), v = viaturaById(o.viaturaId), total = valorOS(o), t = ivaTaxa();
+  const perfil = o.fatPerfil||'DPOWER', tipo = o.fatTipo||'Fatura';
+  return [`PEDIDO DE FATURA — FIZ`,`Perfil/NIF: ${perfil}`,`Tipo: ${tipo}`,`Cliente: ${c?c.nome:(o.clienteNomeLivre||'')}`,`NIF: ${(c&&c.nif)||'(consumidor final)'}`,`Morada: ${(c&&c.morada)||''}`,
+    `OS: ${o.id}${v?` · Matrícula ${v.matricula}`:''}`,'', 'Linhas:',
+    ...fizLinhas(o).map(l=>`- ${l.d} | qtd ${l.q} | ${l.v.toFixed(2)} €`), '',
+    `Total (IVA ${t}% incluído): ${total.toFixed(2)} €`, `Base: ${baseIva(total).toFixed(2)} € · IVA: ${(total-baseIva(total)).toFixed(2)} €`,
+    o.metodoPag?`Pagamento: ${o.metodoPag}`:''].join('\n');
+}
+function fizPanelHTML(o){
+  const c = clienteById(o.clienteId), total = valorOS(o), t = ivaTaxa();
+  const feito = o.faturado==='Sim' && o.fatNumero;
+  return `<h3 style="margin-top:0;">🧾 Faturação no FIZ</h3>
+    ${feito?`<p style="margin:0 0 10px;"><span class="pill concluido">Faturada</span> <b>${esc(o.fatNumero)}</b> · ${esc(o.fatPerfil||'DPOWER')} · ${fmtDate(o.fatData)}</p>`:`<p class="hint" style="margin-top:0;">${o.fizPendente?'<b style="color:var(--orange)">Marcada como pronta a faturar.</b> ':''}Prepara aqui os dados; depois a fatura é emitida no FIZ e o número fica registado nesta OS.</p>`}
+    <div class="form-grid cols-3">
+      <div class="field"><label>Perfil / NIF</label><select id="fz-perfil"><option ${o.fatPerfil!=='Tânia'?'selected':''}>DPOWER</option><option ${o.fatPerfil==='Tânia'?'selected':''}>Tânia</option></select></div>
+      <div class="field"><label>Documento</label><select id="fz-tipo"><option ${o.fatTipo!=='Fatura-recibo'?'selected':''}>Fatura</option><option ${o.fatTipo==='Fatura-recibo'?'selected':''}>Fatura-recibo</option></select></div>
+      <div class="field"><label>Taxa de IVA</label><select id="fz-iva">${[23,13,6,0].map(x=>`<option ${x===t?'selected':''}>${x}</option>`).join('')}</select></div>
+      <div class="field"><label>Cliente</label><input value="${esc(c?c.nome:(o.clienteNomeLivre||''))}" readonly style="background:#f4f5f6;"></div>
+      <div class="field"><label>NIF do cliente</label><input value="${esc((c&&c.nif)||'')}" placeholder="consumidor final" readonly style="background:#f4f5f6;"></div>
+      <div class="field"><label>Total / Base / IVA</label><input id="fz-resumo" value="${fmtMoney(total)} · ${fmtMoney(baseIva(total,t))} · ${fmtMoney(total-baseIva(total,t))}" readonly style="background:#f4f5f6;"></div>
+    </div>
+    <div class="form-actions" style="flex-wrap:wrap;">
+      <button class="btn ghost" id="fz-copiar">📋 Copiar dados para o FIZ</button>
+      <a class="btn ghost" href="https://fiz.co" target="_blank" rel="noopener">Abrir FIZ ↗</a>
+      <button class="btn ghost" id="fz-pronta">${o.fizPendente?'✔ Pronta a faturar':'Marcar pronta a faturar'}</button>
+    </div>
+    <div class="form-grid cols-3" style="margin-top:10px;">
+      <div class="field"><label>Nº da fatura emitida (FIZ)</label><input id="fz-num" value="${esc(o.fatNumero||'')}" placeholder="ex: FT FIZ2026/15"></div>
+      <div class="field"><label>Data da fatura</label><input type="date" id="fz-data" value="${esc(o.fatData||todayISO())}"></div>
+      <div class="field"><label>&nbsp;</label><button class="btn orange" id="fz-registar" style="width:100%;">Registar fatura emitida</button></div>
+    </div>
+    <p class="hint" style="margin-bottom:0;">No perfil da Tânia o número leva <b>-T</b> no fim (ex.: FT FIZ2026/2-T). Também podes pedir no chat: "fatura no FIZ as OS prontas".</p>`;
+}
+function fizBind(o, view){
+  const g = id=>document.getElementById(id); if (!g('fz-registar')) return;
+  g('fz-iva').onchange = e=>{ lsSet('ivaTaxa', e.target.value); g('fiz-box').innerHTML = fizPanelHTML(o); fizBind(o, view); };
+  g('fz-copiar').onclick = async ()=>{
+    o.fatPerfil = g('fz-perfil').value; o.fatTipo = g('fz-tipo').value;
+    try{ await navigator.clipboard.writeText(fizTexto(o)); toast('Dados copiados — cola no FIZ'); }catch(e){ prompt('Copia estes dados:', fizTexto(o)); }
+  };
+  g('fz-pronta').onclick = async ()=>{ o.fizPendente = !o.fizPendente; o.fatPerfil = g('fz-perfil').value; o.fatTipo = g('fz-tipo').value; await saveOrdens(); g('fiz-box').innerHTML = fizPanelHTML(o); fizBind(o, view); toast(o.fizPendente?'Marcada pronta a faturar':'Desmarcada'); };
+  g('fz-registar').onclick = async ()=>{
+    let num = g('fz-num').value.trim(); if (!num){ toast('Indica o nº da fatura emitida no FIZ', true); return; }
+    const perfil = g('fz-perfil').value; if (perfil==='Tânia' && !/-T$/i.test(num)) num += '-T';
+    o.fatPerfil = perfil; o.fatTipo = g('fz-tipo').value; o.fatNumero = num; o.fatData = g('fz-data').value; o.fizPendente = false; o.fatIvaTaxa = ivaTaxa();
+    marcarFaturado(o, true);
+    try{ await saveOrdens(); toast('Fatura '+num+' registada'); await renderOSDetail(view, o.id); const tb=document.querySelector('[data-tab="entrega"]'); if(tb) tb.click(); }catch(e){ toast('Erro: '+e.message, true); }
+  };
 }
 const METODOS_PAG = ['MBWay','Numerário','Transferência bancária','Multibanco'];
 /* Regras: MBWay -> conta 7 (segue por defeito para a conta 2, alterável); Numerário -> conta 5;
