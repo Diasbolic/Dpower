@@ -541,7 +541,8 @@ legend{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:1.
 .ck-card{background:#fff;border-radius:12px;box-shadow:0 2px 8px rgba(20,30,40,.12);padding:12px 12px 8px;cursor:pointer;text-align:center;transition:transform .12s,box-shadow .12s;display:flex;flex-direction:column;}
 .ck-card:hover{transform:translateY(-2px);box-shadow:0 6px 16px rgba(20,30,40,.18);}
 .ck-mat{font-weight:800;font-size:16px;letter-spacing:.3px;} .ck-mod{font-size:12px;color:#6b7580;min-height:16px;}
-.ck-img{height:74px;display:flex;align-items:center;justify-content:center;margin:6px 0;} .ck-img img{max-height:70px;max-width:100%;object-fit:contain;border-radius:6px;}
+.ck-img{height:74px;display:flex;align-items:center;justify-content:center;margin:6px 0;} .ck-draw{width:150px;max-width:100%;height:auto;display:block;}
+.ck-img img{max-height:70px;max-width:100%;object-fit:contain;border-radius:6px;}
 .ck-etapa{font-size:12px;font-weight:700;color:#3b4550;margin-bottom:6px;}
 .ck-track{position:relative;display:flex;justify-content:space-between;align-items:center;margin:4px 6px 8px;height:34px;}
 .ck-track:before{content:"";position:absolute;left:0;right:0;top:50%;height:3px;background:#d9dde2;transform:translateY(-50%);border-radius:2px;}
@@ -554,14 +555,14 @@ legend{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:1.
 .ck-stats div{padding:10px 14px;border-right:1px solid #eceef1;} .ck-stats div:last-child{border-right:0;}
 .ck-stats b{display:block;font-size:16px;font-family:var(--mono);} .ck-stats span{font-size:11px;color:#6b7580;text-transform:uppercase;letter-spacing:.6px;font-weight:700;}
 .fiz-box{border-left:4px solid #1d8fe0;}
-.ck-car{position:relative;display:inline-flex;max-width:100%;} .ck-car>img{max-height:70px;}
+.ck-car{position:relative;display:inline-flex;max-width:100%;} .ck-car>.ck-draw{max-height:70px;}
 .ck-car-logo .marca-logo-img,.ck-car-logo .marca-badge{margin:0;}
 .ck-car-logo{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);display:flex;}
 .ck-car-logo .marca-logo-img,.ck-car-logo .marca-badge{width:28px;height:28px;border-radius:50%;background:#fff;object-fit:contain;padding:2px;box-shadow:0 0 0 1.5px #8d97a3;font-size:10px;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;}
 .ck-car-logo .marca-badge{color:#fff;padding:0;}
 .ck-mod .marca-logo-img,.ck-mod .marca-badge{width:16px;height:16px;vertical-align:-3px;margin-right:4px;border-radius:3px;object-fit:contain;font-size:7px;display:inline-flex;align-items:center;justify-content:center;color:#fff;}
 .os-foto-canto{margin-top:8px;width:150px;height:98px;border-radius:10px;overflow:hidden;border:1px solid var(--border);background:#f1f3f5;display:flex;align-items:center;justify-content:center;cursor:pointer;position:relative;}
-.os-foto-canto img.ft{width:100%;height:100%;object-fit:cover;} .os-foto-canto .ck-car{padding:4px;} .os-foto-canto .ck-car>img{width:130px;height:auto;max-height:none;}
+.os-foto-canto img.ft{width:100%;height:100%;object-fit:cover;} .os-foto-canto .ck-car{padding:4px;} .os-foto-canto .ck-car>.ck-draw{width:130px;height:auto;max-height:none;}
 </style></head>
 <body>
 
@@ -1656,7 +1657,9 @@ function router(){
 /* =========================================================
    DASHBOARD
    ========================================================= */
-const CAR_SVG = 'data:image/svg+xml;utf8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 80"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e3e7ec"/><stop offset="1" stop-color="#aeb6c0"/></linearGradient></defs><path d="M12 56c0-8 3-12 10-14l22-6 20-17c3-3 7-4 12-4h40c6 0 10 2 14 6l17 15 25 5c6 2 10 6 10 12v8c0 3-2 5-5 5h-12a18 18 0 0 0-36 0H77a18 18 0 0 0-36 0H17c-3 0-5-2-5-5z" fill="url(#g)" stroke="#8d97a3" stroke-width="2"/><path d="M70 22h50l16 14H56z" fill="#6f8fb0" opacity=".55"/><circle cx="59" cy="62" r="13" fill="#2b3138"/><circle cx="59" cy="62" r="6" fill="#cfd5dc"/><circle cx="153" cy="62" r="13" fill="#2b3138"/><circle cx="153" cy="62" r="6" fill="#cfd5dc"/></svg>');
+const SVG_CARRO = '<svg class="ck-draw" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 80" width="150" height="60"><path d="M12 56c0-8 3-12 10-14l22-6 20-17c3-3 7-4 12-4h40c6 0 10 2 14 6l17 15 25 5c6 2 10 6 10 12v8c0 3-2 5-5 5h-12a18 18 0 0 0-36 0H77a18 18 0 0 0-36 0H17c-3 0-5-2-5-5z" fill="#c9d0d8" stroke="#8d97a3" stroke-width="2"/><path d="M70 22h50l16 14H56z" fill="#6f8fb0" opacity=".6"/><circle cx="59" cy="62" r="13" fill="#2b3138"/><circle cx="59" cy="62" r="6" fill="#cfd5dc"/><circle cx="153" cy="62" r="13" fill="#2b3138"/><circle cx="153" cy="62" r="6" fill="#cfd5dc"/></svg>';
+const SVG_PCB = '<svg class="ck-draw" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 80" width="150" height="60"><rect x="8" y="6" width="184" height="68" rx="7" fill="#1f8a4c" stroke="#14653a" stroke-width="2"/><g fill="none" stroke="#d8c46a" stroke-width="1.6" stroke-linecap="round"><path d="M20 20h36l8 8h24M20 60h30l10-10h30M120 20h30l8 10M118 60h40M150 40h30M92 36v-12"/><path d="M40 40h30M100 50h40l8-8"/></g><rect x="78" y="28" width="30" height="24" rx="2" fill="#23282e"/><g fill="#cfd5dc"><rect x="74" y="31" width="4" height="2"/><rect x="74" y="36" width="4" height="2"/><rect x="74" y="41" width="4" height="2"/><rect x="74" y="46" width="4" height="2"/><rect x="108" y="31" width="4" height="2"/><rect x="108" y="36" width="4" height="2"/><rect x="108" y="41" width="4" height="2"/><rect x="108" y="46" width="4" height="2"/></g><rect x="124" y="26" width="14" height="8" rx="1" fill="#2b3138"/><rect x="146" y="46" width="22" height="12" rx="1" fill="#3a4652"/><circle cx="20" cy="20" r="3.4" fill="#e9eef2"/><circle cx="180" cy="20" r="3.4" fill="#e9eef2"/><circle cx="20" cy="60" r="3.4" fill="#e9eef2"/><circle cx="180" cy="62" r="3.4" fill="#e9eef2"/><circle cx="58" cy="40" r="3" fill="#d8c46a"/><circle cx="150" cy="30" r="3" fill="#d8c46a"/></svg>';
+function desenhoOS(tipo){ return tipo==='Equipamento' ? SVG_PCB : SVG_CARRO; }
 const ETAPAS_OS = [{n:'Receção',i:'📥'},{n:'Diagnóstico',i:'🔍'},{n:'Execução de Serviços',i:'🔧'},{n:'Entrega',i:'🤝'},{n:'Faturação',i:'🧾'}];
 function etapaOS(o){
   const e = o.estado;
@@ -1669,7 +1672,7 @@ function etapaOS(o){
   return 0;
 }
 function valorOS(o){ return numVal(o.valorPagar) || totalMaterialOS(o); }
-function carroMarcaHTML(marca){ return `<span class="ck-car"><img alt="" src="${CAR_SVG}">${marca?`<span class="ck-car-logo">${iconeMarca(marca)}</span>`:''}</span>`; }
+function carroMarcaHTML(marca, tipo){ return `<span class="ck-car">${desenhoOS(tipo)}${marca&&tipo!=='Equipamento'?`<span class="ck-car-logo">${iconeMarca(marca)}</span>`:''}</span>`; }
 let _dashFiltro = {q:'', etapa:-2, limite:60};
 function dashCardsHTML(mc, mv){
   const hoje = todayISO();
@@ -1688,7 +1691,7 @@ function dashCardsHTML(mc, mv){
     return `<div class="ck-card" data-goto="#os/${o.id}" data-osimg="${o.id}" title="OS ${o.id} — ${esc(c?c.nome:(o.clienteNomeLivre||''))}">
       <div class="ck-mat">${esc(v?v.matricula:(o.matriculaLivre||'OS '+o.id))}</div>
       <div class="ck-mod">${v&&v.marca?iconeMarca(v.marca):''}${esc(v?((v.marca||'')+' '+(v.modelo||'')).trim():'')}</div>
-      <div class="ck-img"><img alt="" src="${CAR_SVG}"></div>
+      <div class="ck-img">${desenhoOS(o.tipo)}</div>
       <div class="ck-etapa">${ETAPAS_OS[e].n}</div>
       <div class="ck-track"><div class="fill" style="width:${pct}%"></div>${dots}</div>
       <div class="ck-val">${fmtMoney(valorOS(o))}</div>
@@ -1746,7 +1749,7 @@ function renderDashboard(view){
       const io = new IntersectionObserver(es=>es.forEach(en=>{
         if (!en.isIntersecting) return; io.unobserve(en.target);
         const o = DB.ordens.find(x=>String(x.id)===en.target.dataset.osimg); const f = o && (o.fotos||[])[0]; if (!f) return;
-        carregarFotoURL(o.id, f.filename).then(u=>{ const im = en.target.querySelector('.ck-img img'); if (im && u){ im.src = u; im.style.maxHeight='72px'; } }).catch(()=>{});
+        carregarFotoURL(o.id, f.filename).then(u=>{ const bx = en.target.querySelector('.ck-img'); if (bx && u){ const im = new Image(); im.onload = ()=>{ bx.innerHTML=''; bx.appendChild(im); }; im.src = u; } }).catch(()=>{});
       }),{rootMargin:'120px'});
       g.querySelectorAll('.ck-card').forEach(c=>io.observe(c));
     }
@@ -2912,7 +2915,7 @@ async function renderOSDetail(view, id){
       <div class="info">
         <h1><span class="os-badge" style="font-size:16px;">OS ${o.id}</span>${o.faturado==='Sim'&&o.fatSerie?` <span class="os-badge" style="font-size:14px;background:#2e7d32;color:#fff;" title="Série de faturação">🧾 ${esc(fatSerieLabel(o))}</span>`:''} &nbsp;${esc(c?c.nome:'')}</h1>
         <div class="meta">${esc(v?v.matricula:'')} · ${esc(v?v.marca:'')} ${esc(v?v.modelo:'')} · Receção ${fmtDate(o.dataRececao)}${tecnico ? ' · Técnico: ' + esc(tecnico.nome) : ''}</div>
-        <div class="os-foto-canto" id="os-foto-canto" title="${(o.fotos||[]).length?'Abrir fotos':''}">${(o.fotos||[]).length ? '<img class="ft" alt="">' : carroMarcaHTML(v&&v.marca)}</div>
+        <div class="os-foto-canto" id="os-foto-canto" title="${(o.fotos||[]).length?'Abrir fotos':''}">${(o.fotos||[]).length ? '<img class="ft" alt="">' : carroMarcaHTML(v&&v.marca, o.tipo)}</div>
       </div>
       <div style="display:flex;align-items:center;gap:10px;">
         <select id="det-estado" class="pill ${estadoClass(o.estado)}" style="border:none;font-family:inherit;padding:7px 12px;">
@@ -3092,9 +3095,9 @@ async function renderOSDetail(view, id){
   // estado change (guarda logo)
   { const fc = document.getElementById('os-foto-canto'), im = fc && fc.querySelector('img.ft');
     if (fc && im){ const f = (o.fotoCapa && o.fotos.find(x=>x.filename===o.fotoCapa)) || o.fotos[0];
-      carregarFotoURL(o.id, f.filename).then(u=>{ if (u) im.src = u; else fc.innerHTML = carroMarcaHTML(v&&v.marca); }).catch(()=>{ fc.innerHTML = carroMarcaHTML(v&&v.marca); });
+      carregarFotoURL(o.id, f.filename).then(u=>{ if (u) im.src = u; else fc.innerHTML = carroMarcaHTML(v&&v.marca, o.tipo); }).catch(()=>{ fc.innerHTML = carroMarcaHTML(v&&v.marca, o.tipo); });
       fc.addEventListener('click', ()=>{ const tb = document.querySelector('[data-tab="fotos"]'); if (tb) tb.click(); }); }
-    else if (fc && !o.fotos.length){ carregarLogosMarcas().then(()=>{ if (fc.isConnected) fc.innerHTML = carroMarcaHTML(v&&v.marca); }); } }
+    else if (fc && !o.fotos.length){ carregarLogosMarcas().then(()=>{ if (fc.isConnected) fc.innerHTML = carroMarcaHTML(v&&v.marca, o.tipo); }); } }
   document.getElementById('det-estado').addEventListener('change', async (e)=>{
     o.estado = e.target.value;
     await saveOrdens();
