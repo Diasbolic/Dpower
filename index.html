@@ -2933,6 +2933,7 @@ async function renderOSDetail(view, id){
     <div class="tabs">
       <button class="tab-btn active" data-tab="geral">Dados Gerais</button>
       <button class="tab-btn" data-tab="fotos">Fotos (${o.fotos.length})</button>
+      <button class="tab-btn" data-tab="bateria">🔋 Bateria${(o.testesBateria||[]).length ? ' ('+o.testesBateria.length+')' : ''}</button>
       <button class="tab-btn" data-tab="materiais">Materiais${(o.alertasMaterial||[]).length ? ' ⚠️' : ''}</button>
       <button class="tab-btn" data-tab="pedidos">Pedir Material${(o.pedidosMaterial||[]).filter(p=>p.estado==='Pendente').length ? ' 🕓' : ''}</button>
       <button class="tab-btn" data-tab="orcamento">Orçamento</button>
@@ -2993,6 +2994,19 @@ async function renderOSDetail(view, id){
         </div>
         <div class="photo-grid" id="det-fotos-grid">A carregar fotos...</div>
       </div>
+    </div>
+
+    <div class="tabpanel" id="tab-bateria">
+      <div class="card">
+        <h3>🔋 Teste de bateria</h3>
+        <p class="hint">Faz o teste na máquina e <b>tira uma foto ao QR</b> que ela imprime ou mostra. A aplicação lê o QR, traduz os dados e deixa o teste guardado nesta OS. Podes corrigir ou completar os valores à mão e imprimir em A5.</p>
+        <div class="photo-upload-zone">
+          <label style="color:var(--orange);font-weight:700;cursor:pointer;">📷 Escolher foto do QR<input type="file" id="bat-input" accept="image/*" multiple style="display:none;"></label>
+          <label class="camera-only-mobile" style="cursor:pointer;">📸 Tirar foto ao QR<input type="file" id="bat-camera" accept="image/*" capture="environment" style="display:none;"></label>
+        </div>
+        <div id="bat-estado" class="hint" style="margin-top:8px;font-weight:600;"></div>
+      </div>
+      <div id="bat-lista"></div>
     </div>
 
     <div class="tabpanel" id="tab-materiais">
@@ -3296,6 +3310,7 @@ async function renderOSDetail(view, id){
   renderAlinhamentosOS(o).catch(e=>console.warn('alinhamentos', e));
 
   // fotos
+  iniciarBateria(o);
   await renderFotosGrid(o);
   document.getElementById('det-fotos-input').addEventListener('change', async (e)=>{
     await guardarFotosDaOS(o.id, Array.from(e.target.files));
@@ -8681,7 +8696,7 @@ function ajustarFolhasA5(area){
       // encolhe e alarga ao mesmo tempo (largura = folha / zoom) para o texto reflowar e a folha ficar toda aproveitada
       const alt = z=>{ d.style.zoom = 1; d.style.width = (W/z)+'px'; return d.offsetHeight * z; };
       let lo = 0.3, hi = 1, best = 0.3;
-      for (let k=0; k<14; k++){ const m = (lo+hi)/2; if (alt(m) <= H*0.985){ best = m; lo = m; } else hi = m; }
+      for (let k=0; k<14; k++){ const m = (lo+hi)/2; if (alt(m) <= H*0.96){ best = m; lo = m; } else hi = m; }
       d.style.width = (W/best)+'px'; d.style.zoom = best.toFixed(4);
     }
     d.style.minHeight = mh;
@@ -8937,10 +8952,226 @@ async function fotosParaImprimirHTML(o){
     <div class="doc-photos">${urls.map(u=>`<img src="${u}">`).join('')}</div>`;
 }
 
+/* =========================================================
+   TESTE DE BATERIA — foto do QR da máquina, leitura automática, registo na OS e impressão A5
+   ========================================================= */
+let _jsQRp = null;
+function carregarJsQR(){
+  if (window.jsQR) return Promise.resolve(window.jsQR);
+  if (_jsQRp) return _jsQRp;
+  _jsQRp = new Promise((res,rej)=>{ const s=document.createElement('script'); s.src='jsqr.min.js'; s.onload=()=>res(window.jsQR); s.onerror=()=>{ _jsQRp=null; rej(new Error('Biblioteca de leitura de QR indisponível (sem ligação?)')); }; document.head.appendChild(s); });
+  return _jsQRp;
+}
+async function imagemParaCanvas(blob, max){
+  let bmp;
+  try{ bmp = await createImageBitmap(blob, {imageOrientation:'from-image'}); }
+  catch(e){ bmp = await new Promise((res,rej)=>{ const im=new Image(); im.onload=()=>res(im); im.onerror=rej; im.src=URL.createObjectURL(blob); }); }
+  const w0 = bmp.width||bmp.naturalWidth, h0 = bmp.height||bmp.naturalHeight, k = Math.min(1, max/Math.max(w0,h0));
+  const c = document.createElement('canvas'); c.width = Math.max(1,Math.round(w0*k)); c.height = Math.max(1,Math.round(h0*k));
+  c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
+  return c;
+}
+/* devolve o texto do QR (ou '') */
+async function lerQRDeImagem(blob){
+  try{
+    if ('BarcodeDetector' in window){
+      const bmp = await createImageBitmap(blob);
+      const r = await new BarcodeDetector({formats:['qr_code']}).detect(bmp);
+      if (r && r[0] && r[0].rawValue) return r[0].rawValue;
+    }
+  }catch(e){}
+  const jsQR = await carregarJsQR();
+  for (const max of [1600, 1000, 640, 2400]){
+    const c = await imagemParaCanvas(blob, max);
+    const ctx = c.getContext('2d'); const d = ctx.getImageData(0,0,c.width,c.height);
+    const r = jsQR(d.data, c.width, c.height, {inversionAttempts:'attemptBoth'});
+    if (r && r.data) return r.data;
+  }
+  return '';
+}
+/* separa o texto em pares chave/valor, quando tiver essa forma */
+function paresDoTexto(txt){
+  const out = [];
+  const add = (k,v)=>{ k=String(k).trim(); v=String(v).trim(); if (k && v && k.length<=40) out.push({k,v}); };
+  const t = String(txt||'').trim();
+  if (!t) return out;
+  try{ const j = JSON.parse(t); if (j && typeof j==='object'){ const flat=(o,p)=>Object.entries(o).forEach(([k,v])=>{ if (v && typeof v==='object') flat(v,(p?p+' ':'')+k); else add((p?p+' ':'')+k, v); }); flat(j,''); if (out.length) return out; } }catch(e){}
+  if (/^https?:\/\//i.test(t)){ try{ const u = new URL(t); u.searchParams.forEach((v,k)=>add(k,v)); }catch(e){} return out; }
+  t.split(/[\r\n;|]+/).forEach(parte=>{ const m = parte.match(/^\s*([^:=]{1,40}?)\s*[:=]\s*(.+)$/); if (m) add(m[1], m[2]); });
+  if (!out.length && /,/.test(t)) t.split(',').forEach(parte=>{ const m = parte.match(/^\s*([^:=]{1,40}?)\s*[:=]\s*(.+)$/); if (m) add(m[1], m[2]); });
+  return out;
+}
+/* tenta encaixar os pares nos campos conhecidos; o resto fica em "extra" */
+function mapearCamposBateria(pares){
+  const r = {tensao:'', cca:'', ccaNominal:'', saude:'', carga:'', resultado:'', extra:[]};
+  const regras = [
+    ['tensao',/volt|tens[aã]o|^v$|^u$/i], ['ccaNominal',/nominal|rated|^cca\s*n|especific/i], ['saude',/soh|sa[uú]de|health/i], ['carga',/soc|carga|charge/i],
+    ['cca',/cca|\bcc\b|\ben\b|medid|measur/i], ['resultado',/result|estado|status|verdict|conclus/i]
+  ];
+  pares.forEach(p=>{
+    const reg = regras.find(([campo,rx])=>!r[campo] && rx.test(p.k));
+    if (reg) r[reg[0]] = p.v; else r.extra.push(p);
+  });
+  return r;
+}
+/* se o QR for uma ligação, tenta ir buscar o conteúdo (pode falhar por restrições do site) */
+async function obterConteudoLigacao(url){
+  const ctl = new AbortController(); const to = setTimeout(()=>ctl.abort(), 8000);
+  try{
+    const resp = await fetch(url, {signal: ctl.signal}); if (!resp.ok) throw new Error('HTTP '+resp.status);
+    const ct = (resp.headers.get('content-type')||'').toLowerCase();
+    if (ct.startsWith('image/')) return {imagem: await resp.blob()};
+    const txt = await resp.text();
+    if (/json/.test(ct)) return {pares: paresDoTexto(txt)};
+    const limpo = txt.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi,' ').replace(/<br\s*\/?>|<\/(p|div|tr|li|h\d)>/gi,'\n').replace(/<\/t[dh]>/gi,': ').replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').replace(/[ \t]+/g,' ').replace(/\n\s*\n+/g,'\n').trim();
+    return {texto: limpo.slice(0,1500), pares: paresDoTexto(limpo)};
+  }catch(e){ return {erro: e.name==='AbortError' ? 'Tempo esgotado' : e.message}; }
+  finally{ clearTimeout(to); }
+}
+async function guardarBlobNaOS(osId, blob, nome){
+  const dir = await osFotosDir(osId, true);
+  const safe = Date.now() + '_' + Math.random().toString(36).slice(2,7) + '_' + nome.replace(/[^a-zA-Z0-9_.-]/g,'_');
+  const fh = await dir.getFileHandle(safe, {create:true}); const w = await fh.createWritable(); await w.write(blob); await w.close();
+  return safe;
+}
+async function apagarBlobDaOS(osId, filename){ try{ const dir = await osFotosDir(osId,false); await dir.removeEntry(filename); }catch(e){} }
+async function blobDaOS(osId, filename){ const dir = await osFotosDir(osId,false); const fh = await dir.getFileHandle(filename); return fh.getFile(); }
+
+const BAT_RESULTADOS = ['','Bom','Bom – carregar','Substituir','Célula em curto / defeito','Não conclusivo'];
+function corResultadoBat(r){ r=(r||'').toLowerCase(); if (/subst|defeit|curto|ruim|mau|bad|replace/.test(r)) return '#c0392b'; if (/carreg|recharg|aten|fraca|weak|low/.test(r)) return '#d68910'; if (/bom|good|ok|pass/.test(r)) return '#1e8449'; return '#555'; }
+
+async function processarFotoBateria(o, file){
+  const estado = document.getElementById('bat-estado'); const set = m=>{ if (estado) estado.textContent = m; };
+  set('⏳ A ler o QR…');
+  const t = {id:'B'+Date.now().toString(36), quando:new Date().toISOString(), imagem:'', imagemResultado:'', qrTexto:'', ligacao:'', ligacaoErro:'',
+             tensao:'', cca:'', ccaNominal:'', saude:'', carga:'', resultado:'', tipoBateria:'', notas:'', extra:[], lido:false};
+  let canvas = null;
+  try{
+    canvas = await imagemParaCanvas(file, 1600);
+    const blob = await new Promise(r=>canvas.toBlob(r,'image/jpeg',0.82));
+    t.imagem = await guardarBlobNaOS(o.id, blob, 'bateria.jpg');
+    t.qrTexto = await lerQRDeImagem(blob);
+  }catch(e){ console.warn('bateria', e); set('⚠️ '+e.message); }
+  if (t.qrTexto){
+    t.lido = true;
+    let pares = paresDoTexto(t.qrTexto);
+    if (/^https?:\/\//i.test(t.qrTexto.trim())){
+      t.ligacao = t.qrTexto.trim();
+      set('⏳ QR lido — a abrir a ligação…');
+      const c = await obterConteudoLigacao(t.ligacao);
+      if (c.erro) t.ligacaoErro = c.erro;
+      if (c.imagem){ try{ t.imagemResultado = await guardarBlobNaOS(o.id, c.imagem, 'resultado.jpg'); }catch(e){} }
+      if (c.pares && c.pares.length) pares = pares.concat(c.pares);
+      if (c.texto) t.textoLigacao = c.texto;
+    }
+    Object.assign(t, mapearCamposBateria(pares));
+  }
+  (o.testesBateria || (o.testesBateria=[])).push(t);
+  await saveOrdens();
+  set(t.lido ? '✅ QR lido e teste guardado na OS.' : '⚠️ Não consegui ler o QR. A foto ficou guardada — tenta novamente mais perto e direito, ou preenche à mão.');
+  await renderBateriaLista(o);
+}
+async function renderBateriaLista(o){
+  const box = document.getElementById('bat-lista'); if (!box) return;
+  const lista = (o.testesBateria||[]).slice().reverse();
+  if (!lista.length){ box.innerHTML = '<p class="hint">Ainda não há testes de bateria nesta OS.</p>'; return; }
+  box.innerHTML = lista.map(t=>`
+    <div class="card bat-card" data-id="${t.id}" style="border-left:5px solid ${corResultadoBat(t.resultado)};">
+      <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start;">
+        <div style="width:150px;flex:none;"><img class="bat-img" data-f="${esc(t.imagem)}" style="width:100%;border-radius:8px;border:1px solid var(--border);background:#f3f3f3;min-height:80px;"></div>
+        <div style="flex:1;min-width:260px;">
+          <div style="font-weight:800;font-size:15px;">🔋 Teste de ${esc(fmtDate(t.quando))} ${t.resultado?`<span style="color:#fff;background:${corResultadoBat(t.resultado)};border-radius:10px;padding:2px 10px;font-size:12px;margin-left:6px;">${esc(t.resultado)}</span>`:''}</div>
+          <div class="hint" style="margin:2px 0 8px;">${t.lido?'QR lido automaticamente.':'QR não lido — preenche à mão ou fotografa de novo.'}</div>
+          <div class="form-grid cols-3">
+            <div class="field"><label>Tensão (V)</label><input data-k="tensao" value="${esc(t.tensao)}"></div>
+            <div class="field"><label>CCA medido</label><input data-k="cca" value="${esc(t.cca)}"></div>
+            <div class="field"><label>CCA nominal</label><input data-k="ccaNominal" value="${esc(t.ccaNominal)}"></div>
+            <div class="field"><label>Saúde (SOH)</label><input data-k="saude" value="${esc(t.saude)}"></div>
+            <div class="field"><label>Carga (SOC)</label><input data-k="carga" value="${esc(t.carga)}"></div>
+            <div class="field"><label>Tipo / capacidade</label><input data-k="tipoBateria" value="${esc(t.tipoBateria)}" placeholder="ex.: AGM 70Ah"></div>
+            <div class="field span-2"><label>Resultado</label><select data-k="resultado">${BAT_RESULTADOS.map(r=>`<option ${r===t.resultado?'selected':''}>${esc(r)}</option>`).join('')}${t.resultado && !BAT_RESULTADOS.includes(t.resultado)?`<option selected>${esc(t.resultado)}</option>`:''}</select></div>
+            <div class="field span-3"><label>Notas</label><input data-k="notas" value="${esc(t.notas)}"></div>
+          </div>
+          ${t.extra&&t.extra.length?`<table class="doc-table" style="margin-top:8px;font-size:12px;"><tbody>${t.extra.map(p=>`<tr><td style="width:40%;font-weight:700;">${esc(p.k)}</td><td>${esc(p.v)}</td></tr>`).join('')}</tbody></table>`:''}
+          ${t.qrTexto?`<details style="margin-top:8px;"><summary style="cursor:pointer;font-weight:700;font-size:12px;">Conteúdo do QR</summary><pre style="white-space:pre-wrap;word-break:break-all;font-size:11px;background:#f6f6f6;padding:8px;border-radius:6px;">${esc(t.qrTexto)}</pre>${t.ligacao&&/^https?:\/\//i.test(t.ligacao)?`<a href="${esc(t.ligacao)}" target="_blank" rel="noopener noreferrer" class="btn ghost small">🔗 Abrir ligação</a>${t.ligacaoErro?` <span class="hint">(não consegui ler o conteúdo automaticamente: ${esc(t.ligacaoErro)})</span>`:''}`:''}</details>`:''}
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+            <button class="btn orange small" data-act="guardar">💾 Guardar</button>
+            <button class="btn ghost small" data-act="imprimir">🖨️ Imprimir A5</button>
+            <button class="btn ghost small" data-act="reler">🔄 Ler QR de novo</button>
+            <button class="btn danger small" data-act="apagar">🗑️ Apagar</button>
+          </div>
+        </div>
+      </div>
+    </div>`).join('');
+  box.querySelectorAll('.bat-img').forEach(async im=>{ try{ if (im.dataset.f) im.src = await carregarFotoURL(o.id, im.dataset.f); }catch(e){} });
+  box.querySelectorAll('.bat-card').forEach(card=>{
+    const t = o.testesBateria.find(x=>x.id===card.dataset.id);
+    card.querySelectorAll('[data-act]').forEach(b=>b.addEventListener('click', async ()=>{
+      const act = b.dataset.act;
+      if (act==='guardar'){ card.querySelectorAll('[data-k]').forEach(i=>{ t[i.dataset.k] = i.value.trim(); }); await saveOrdens(); toast('Teste guardado'); await renderBateriaLista(o); }
+      else if (act==='imprimir'){ card.querySelectorAll('[data-k]').forEach(i=>{ t[i.dataset.k] = i.value.trim(); }); await saveOrdens(); await imprimirTesteBateria(o,[t]); }
+      else if (act==='reler'){
+        try{ const f = await blobDaOS(o.id, t.imagem); const txt = await lerQRDeImagem(f);
+          if (!txt){ toast('Continuo sem conseguir ler o QR', true); return; }
+          t.qrTexto = txt; t.lido = true; let pares = paresDoTexto(txt);
+          if (/^https?:\/\//i.test(txt.trim())){ t.ligacao = txt.trim(); const c = await obterConteudoLigacao(t.ligacao); t.ligacaoErro = c.erro||''; if (c.pares) pares = pares.concat(c.pares); if (c.texto) t.textoLigacao = c.texto; }
+          const m = mapearCamposBateria(pares); ['tensao','cca','ccaNominal','saude','carga','resultado'].forEach(k=>{ if (m[k]) t[k] = m[k]; }); t.extra = m.extra;
+          await saveOrdens(); toast('QR lido'); await renderBateriaLista(o);
+        }catch(e){ toast('Erro: '+e.message, true); }
+      }
+      else if (act==='apagar'){
+        if (!confirm('Apagar este teste de bateria da OS?')) return;
+        if (t.imagem) await apagarBlobDaOS(o.id, t.imagem); if (t.imagemResultado) await apagarBlobDaOS(o.id, t.imagemResultado);
+        o.testesBateria = o.testesBateria.filter(x=>x.id!==t.id); await saveOrdens(); await renderBateriaLista(o);
+      }
+    }));
+  });
+}
+function iniciarBateria(o){
+  const pre = ()=>carregarJsQR().catch(()=>{});
+  const tab = document.querySelector('[data-tab="bateria"]'); if (tab) tab.addEventListener('click', pre, {once:true});
+  const onFile = async e=>{ const fs = Array.from(e.target.files||[]); e.target.value=''; for (const f of fs) await processarFotoBateria(o, f); };
+  document.getElementById('bat-input').addEventListener('change', onFile);
+  document.getElementById('bat-camera').addEventListener('change', onFile);
+  renderBateriaLista(o);
+}
+async function htmlTesteBateria(o, t, quebra){
+  const c = clienteById(o.clienteId) || {}; const v = viaturaById(o.viaturaId) || {};
+  let img = '', img2 = '';
+  try{ if (t.imagem) img = await carregarFotoURL(o.id, t.imagem); }catch(e){}
+  try{ if (t.imagemResultado) img2 = await carregarFotoURL(o.id, t.imagemResultado); }catch(e){}
+  const cor = corResultadoBat(t.resultado);
+  const med = [['Tensão', t.tensao&&(/v\b/i.test(t.tensao)?t.tensao:t.tensao+' V')], ['CCA medido', t.cca], ['CCA nominal', t.ccaNominal], ['Saúde (SOH)', t.saude], ['Carga (SOC)', t.carga], ['Tipo / capacidade', t.tipoBateria]].filter(x=>x[1]);
+  return `<div class="doc doc-bateria${quebra?' doc-page-break':''}">
+    ${docHead('Teste de Bateria', 'DPOWER — Diagnóstico da bateria e do sistema de carga', o.id)}
+    <h2 class="doc-section">Viatura</h2>
+    <div class="doc-grid">
+      <div class="doc-row"><div class="k">Cliente</div><div class="v">${esc(c.nome||o.clienteNomeLivre||'')}</div></div>
+      <div class="doc-row"><div class="k">Matrícula</div><div class="v">${esc(v.matricula)}</div></div>
+      <div class="doc-row"><div class="k">Viatura</div><div class="v">${esc(((v.marca||'')+' '+(v.modelo||'')).trim())}</div></div>
+      <div class="doc-row"><div class="k">Data do teste</div><div class="v">${esc(fmtDate(t.quando))}</div></div>
+    </div>
+    ${t.resultado?`<div style="margin:10px 0;padding:10px 14px;border-radius:8px;background:${cor};color:#fff;font-size:18px;font-weight:800;text-align:center;-webkit-print-color-adjust:exact;print-color-adjust:exact;">Resultado: ${esc(t.resultado)}</div>`:''}
+    ${med.length?`<h2 class="doc-section">Medições</h2><table class="doc-table"><tbody>${med.map(m=>`<tr><td style="width:45%;font-weight:700;">${esc(m[0])}</td><td>${esc(m[1])}</td></tr>`).join('')}</tbody></table>`:''}
+    ${t.extra&&t.extra.length?`<h2 class="doc-section">Dados do equipamento de teste</h2><table class="doc-table"><tbody>${t.extra.map(p=>`<tr><td style="width:45%;font-weight:700;">${esc(p.k)}</td><td>${esc(p.v)}</td></tr>`).join('')}</tbody></table>`:''}
+    ${t.notas?`<h2 class="doc-section">Observações</h2><div style="font-size:12px;">${esc(t.notas)}</div>`:''}
+    ${(img2||img)?`<div style="display:flex;gap:8px;margin-top:10px;justify-content:center;">${img2?`<img src="${img2}" style="max-height:55mm;max-width:48%;object-fit:contain;border:1px solid #ccc;">`:''}${img?`<img src="${img}" style="max-height:55mm;max-width:${img2?'48%':'70%'};object-fit:contain;border:1px solid #ccc;">`:''}</div>`:''}
+    <div class="doc-foot">DPOWER — Automotive Engineering · Documento gerado a ${fmtDate(new Date().toISOString())}</div>
+  </div>`;
+}
+async function htmlTestesBateria(o, testes, primeiraComQuebra){
+  let h=''; for (const [i,t] of testes.entries()) h += await htmlTesteBateria(o, t, primeiraComQuebra || i>0); return h;
+}
+async function imprimirTesteBateria(o, testes){
+  if (!testes || !testes.length){ toast('Esta OS não tem teste de bateria', true); return; }
+  imprimir(await htmlTestesBateria(o, testes, false));
+}
+
 /* ---- Conta de pagamento (NIB / MB WAY) escolhida ao imprimir a Folha de Entrega ---- */
 let contaPagamentoAtual = {iban:'', mbway:'', titular:''};
 function numMBWay(){ const c = contaPorNum(7); return (c && (c.mbway||'')) || ''; }
-function perguntarContaPagamento(){
+function perguntarContaPagamento(o){
+  const tb = (o && o.testesBateria) || [];
   return new Promise(resolve=>{
     const opc = DB.contas.filter(c=>c.ativa!=='Não' && c.iban);
     let cfgCheck = true;
@@ -8956,6 +9187,12 @@ function perguntarContaPagamento(){
         <label style="cursor:pointer;display:flex;align-items:center;gap:6px;"><input type="radio" name="cp-chk" value="sim"> Sim</label>
         <label style="cursor:pointer;display:flex;align-items:center;gap:6px;"><input type="radio" name="cp-chk" value="nao" checked> Não</label>
       </div>
+      ${tb.length?`<div style="margin-top:14px;font-weight:700;">Imprimir também o teste de bateria?</div>
+      <div style="display:flex;gap:18px;margin-top:6px;font-weight:600;align-items:center;flex-wrap:wrap;">
+        <label style="cursor:pointer;display:flex;align-items:center;gap:6px;"><input type="radio" name="cp-bat" value="sim"> Sim</label>
+        <label style="cursor:pointer;display:flex;align-items:center;gap:6px;"><input type="radio" name="cp-bat" value="nao" checked> Não</label>
+        ${tb.length>1?`<select id="cp-bat-sel" style="margin-left:8px;"><option value="ult">Só o último (${esc(fmtDate(tb[tb.length-1].quando))})</option><option value="todos">Todos (${tb.length})</option></select>`:''}
+      </div>`:''}
       <p class="hint" id="cp-duplex" style="display:none;margin:8px 0 0;">🔁 A checklist fica no <b>verso</b> da folha. Na janela de impressão escolhe <b>Frente e verso</b> (margem pelo lado curto/longo conforme a tua impressora).</p>
       <div class="form-actions"><button class="btn ghost" id="cp-cancel">Cancelar</button><button class="btn orange" id="cp-ok">🖨️ Imprimir</button></div>`, 560);
     const lista = document.getElementById('cp-lista');
@@ -8970,21 +9207,24 @@ function perguntarContaPagamento(){
     document.getElementById('cp-ok').addEventListener('click', ()=>{
       const r = lista.querySelector('input[name=cp-perfil]:checked'); if (!r){ toast('Escolhe a conta a apresentar', true); return; }
       const c = contaById(r.value);
-      fechar({iban:c.iban, mbway:numMBWay(), titular:c.nome, checklist:(document.querySelector('input[name=cp-chk]:checked')||{}).value==='sim'});
+      const batSim = (document.querySelector('input[name=cp-bat]:checked')||{}).value==='sim';
+      const sel = document.getElementById('cp-bat-sel');
+      fechar({iban:c.iban, mbway:numMBWay(), titular:c.nome, checklist:(document.querySelector('input[name=cp-chk]:checked')||{}).value==='sim',
+              bateria: batSim ? (sel && sel.value==='todos' ? tb.slice() : [tb[tb.length-1]]) : []});
     });
   });
 }
 async function imprimirFolhaDeEntrega(o){
-  const conta = await perguntarContaPagamento(); if (!conta) return;
+  const conta = await perguntarContaPagamento(o); if (!conta) return;
   contaPagamentoAtual = conta;
   const fotosHtml = await fotosParaImprimirHTML(o);
-  imprimir(htmlFolhaDeEntrega(o, false, fotosHtml) + (conta.checklist ? paginaChecklist(o) : ''));
+  imprimir(htmlFolhaDeEntrega(o, false, fotosHtml) + (conta.checklist ? paginaChecklist(o) : '') + (conta.bateria && conta.bateria.length ? await htmlTestesBateria(o, conta.bateria, true) : ''));
 }
 async function imprimirTudoA5(o){
-  const conta = await perguntarContaPagamento(); if (!conta) return;
+  const conta = await perguntarContaPagamento(o); if (!conta) return;
   contaPagamentoAtual = conta;
   const fotosHtml = await fotosParaImprimirHTML(o);
-  imprimir(htmlFolhaDeObra(o, false) + (conta.checklist ? paginaChecklist(o) : '') + htmlFolhaDeEntrega(o, true, fotosHtml));  // com checklist: obra (frente) + checklist (verso), depois a entrega
+  imprimir(htmlFolhaDeObra(o, false) + (conta.checklist ? paginaChecklist(o) : '') + htmlFolhaDeEntrega(o, true, fotosHtml) + (conta.bateria && conta.bateria.length ? await htmlTestesBateria(o, conta.bateria, true) : ''));  // com checklist: obra (frente) + checklist (verso), depois a entrega
 }
 
 </script>
