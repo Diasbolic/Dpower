@@ -9003,9 +9003,9 @@ function paresDoTexto(txt){
 }
 /* tenta encaixar os pares nos campos conhecidos; o resto fica em "extra" */
 function mapearCamposBateria(pares){
-  const r = {tensao:'', cca:'', ccaNominal:'', saude:'', carga:'', resultado:'', extra:[]};
+  const r = {tensao:'', cca:'', ccaNominal:'', resistencia:'', tipoTeste:'', saude:'', carga:'', resultado:'', extra:[]};
   const regras = [
-    ['tensao',/volt|tens[aã]o|^v$|^u$/i], ['ccaNominal',/nominal|rated|^cca\s*n|especific/i], ['saude',/soh|sa[uú]de|health/i], ['carga',/soc|carga|charge/i],
+    ['tensao',/volt|tens[aã]o|^v$|^u$/i], ['ccaNominal',/nominal|rated|^cca\s*n|especific/i], ['resistencia',/resist|m\s*[ΩOo]hm|^ir$|^ri$/i], ['tipoTeste',/tipo\s*de\s*teste|test\s*type|^teste$|^test$/i], ['saude',/soh|sa[uú]de|health/i], ['carga',/soc|carga|charge/i],
     ['cca',/cca|\bcc\b|\ben\b|medid|measur/i], ['resultado',/result|estado|status|verdict|conclus/i]
   ];
   pares.forEach(p=>{
@@ -9013,6 +9013,29 @@ function mapearCamposBateria(pares){
     if (reg) r[reg[0]] = p.v; else r.extra.push(p);
   });
   return r;
+}
+/* completa campos vazios procurando padrões no texto bruto e traduz o diagnóstico em inglês */
+function traduzirDiagnostico(r){
+  const x = String(r||'').toLowerCase();
+  if (/bad cell|cell.*(short|damag)|c[eé]lula/.test(x)) return 'Célula em curto / defeito';
+  if (/replace|substitu/.test(x)) return 'Substituir';
+  if (/recharge|re-?charge|carreg/.test(x)) return 'Bom – carregar';
+  if (/good|bom|ok|pass/.test(x)) return 'Bom';
+  return r;
+}
+function completarCamposBateria(t){
+  const x = String(t.qrTexto||'').replace(/\u00a0/g,' ');
+  const pega = (rx)=>{ const m = x.match(rx); return m ? m[1].replace(',','.') : ''; };
+  if (!t.tensao)      t.tensao      = pega(/(\d{1,2}(?:[.,]\d{1,3})?)\s*V\b/);
+  if (!t.saude)       { const v = pega(/SOH\D{0,12}(\d{1,3}(?:[.,]\d+)?)\s*%?/i); if (v) t.saude = v+'%'; }
+  if (!t.carga)       { const v = pega(/SOC\D{0,12}(\d{1,3}(?:[.,]\d+)?)\s*%?/i); if (v) t.carga = v+'%'; }
+  if (!t.resistencia) t.resistencia = pega(/(\d+(?:[.,]\d+)?)\s*m\s*[ΩOo]/i);
+  if (!t.cca)         t.cca         = pega(/(\d{2,4})\s*CCA|CCA\D{0,6}(\d{2,4})/i) || (x.match(/CCA\D{0,6}(\d{2,4})/i)||[])[1] || '';
+  if (!t.resultado){ const m = x.match(/good\s*(?:&|and)?\s*recharge|good\s*battery|bad\s*cell|replace|recharge|good|substituir|carregar|bom/i); if (m) t.resultado = m[0]; }
+  { const m = String(t.cca||'').match(/(\d+)\s*[\/,;]\s*(?:nominal\D*)?(\d+)/i); if (m){ t.cca = m[1]; if (!t.ccaNominal) t.ccaNominal = m[2]; } }
+  if (t.resultado) t.resultado = traduzirDiagnostico(t.resultado);
+  if (!t.tipoTeste){ const m = x.match(/\b(arranque|cranking|start(?:ing)?|carga|charging|bateria|battery)\b/i); if (m) t.tipoTeste = m[1]; }
+  return t;
 }
 /* se o QR for uma ligação, tenta ir buscar o conteúdo (pode falhar por restrições do site) */
 async function obterConteudoLigacao(url){
@@ -9064,7 +9087,7 @@ async function processarFotoBateria(o, file){
       if (c.pares && c.pares.length) pares = pares.concat(c.pares);
       if (c.texto) t.textoLigacao = c.texto;
     }
-    Object.assign(t, mapearCamposBateria(pares));
+    Object.assign(t, mapearCamposBateria(pares)); completarCamposBateria(t);
   }
   (o.testesBateria || (o.testesBateria=[])).push(t);
   await saveOrdens();
@@ -9088,6 +9111,8 @@ async function renderBateriaLista(o){
             <div class="field"><label>CCA nominal</label><input data-k="ccaNominal" value="${esc(t.ccaNominal)}"></div>
             <div class="field"><label>Saúde (SOH)</label><input data-k="saude" value="${esc(t.saude)}"></div>
             <div class="field"><label>Carga (SOC)</label><input data-k="carga" value="${esc(t.carga)}"></div>
+            <div class="field"><label>Resist. interna (mΩ)</label><input data-k="resistencia" value="${esc(t.resistencia)}"></div>
+            <div class="field"><label>Tipo de teste</label><input data-k="tipoTeste" value="${esc(t.tipoTeste)}"></div>
             <div class="field"><label>Tipo / capacidade</label><input data-k="tipoBateria" value="${esc(t.tipoBateria)}" placeholder="ex.: AGM 70Ah"></div>
             <div class="field span-2"><label>Resultado</label><select data-k="resultado">${BAT_RESULTADOS.map(r=>`<option ${r===t.resultado?'selected':''}>${esc(r)}</option>`).join('')}${t.resultado && !BAT_RESULTADOS.includes(t.resultado)?`<option selected>${esc(t.resultado)}</option>`:''}</select></div>
             <div class="field span-3"><label>Notas</label><input data-k="notas" value="${esc(t.notas)}"></div>
@@ -9115,7 +9140,7 @@ async function renderBateriaLista(o){
           if (!txt){ toast('Continuo sem conseguir ler o QR', true); return; }
           t.qrTexto = txt; t.lido = true; let pares = paresDoTexto(txt);
           if (/^https?:\/\//i.test(txt.trim())){ t.ligacao = txt.trim(); const c = await obterConteudoLigacao(t.ligacao); t.ligacaoErro = c.erro||''; if (c.pares) pares = pares.concat(c.pares); if (c.texto) t.textoLigacao = c.texto; }
-          const m = mapearCamposBateria(pares); ['tensao','cca','ccaNominal','saude','carga','resultado'].forEach(k=>{ if (m[k]) t[k] = m[k]; }); t.extra = m.extra;
+          const m = mapearCamposBateria(pares); ['tensao','cca','ccaNominal','resistencia','tipoTeste','saude','carga','resultado'].forEach(k=>{ if (m[k]) t[k] = m[k]; }); t.extra = m.extra; completarCamposBateria(t);
           await saveOrdens(); toast('QR lido'); await renderBateriaLista(o);
         }catch(e){ toast('Erro: '+e.message, true); }
       }
@@ -9141,7 +9166,7 @@ async function htmlTesteBateria(o, t, quebra){
   try{ if (t.imagem) img = await carregarFotoURL(o.id, t.imagem); }catch(e){}
   try{ if (t.imagemResultado) img2 = await carregarFotoURL(o.id, t.imagemResultado); }catch(e){}
   const cor = corResultadoBat(t.resultado);
-  const med = [['Tensão', t.tensao&&(/v\b/i.test(t.tensao)?t.tensao:t.tensao+' V')], ['CCA medido', t.cca], ['CCA nominal', t.ccaNominal], ['Saúde (SOH)', t.saude], ['Carga (SOC)', t.carga], ['Tipo / capacidade', t.tipoBateria]].filter(x=>x[1]);
+  const med = [['Tensão', t.tensao&&(/v\b/i.test(t.tensao)?t.tensao:t.tensao+' V')], ['CCA medido', t.cca], ['CCA nominal', t.ccaNominal], ['Resistência interna', t.resistencia&&(/[ΩO]/.test(t.resistencia)?t.resistencia:t.resistencia+' mΩ')], ['Saúde (SOH)', t.saude], ['Carga (SOC)', t.carga], ['Tipo de teste', t.tipoTeste], ['Tipo / capacidade', t.tipoBateria]].filter(x=>x[1]);
   return `<div class="doc doc-bateria${quebra?' doc-page-break':''}">
     ${docHead('Teste de Bateria', 'DPOWER — Diagnóstico da bateria e do sistema de carga', o.id)}
     <h2 class="doc-section">Viatura</h2>
