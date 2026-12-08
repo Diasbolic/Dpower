@@ -2979,6 +2979,7 @@ async function renderOSDetail(view, id){
           <div class="field span-3"><label>Descrição da reparação</label><textarea id="g-reparacao">${esc(o.descricaoReparacao)}</textarea></div>
         </div>
       </div>
+      <div class="card" id="card-alinhamentos" style="display:none;"></div>
       <div class="form-actions"><button class="btn orange" id="btn-save-geral">Guardar alterações</button></div>
     </div>
 
@@ -3291,6 +3292,9 @@ async function renderOSDetail(view, id){
     toast('Mão de obra adicionada');
   });
 
+  // alinhamentos de direção (programa Alinhador)
+  renderAlinhamentosOS(o).catch(e=>console.warn('alinhamentos', e));
+
   // fotos
   await renderFotosGrid(o);
   document.getElementById('det-fotos-input').addEventListener('change', async (e)=>{
@@ -3533,6 +3537,59 @@ function updateMatTotal(o){
   document.getElementById('mat-total').textContent = fmtMoney(total);
   const em = document.getElementById('e-mat-total'); if (em) em.value = fmtMoney(total);
   if (recalcValorPagar(o)) saveOrdens().catch(e=>toast('Erro ao guardar: '+e.message, true));
+}
+
+/* =========================================================
+   ALINHAMENTO DE DIREÇÃO (programa Alinhador da máquina Vamag)
+   O Alinhador grava em <pasta>/alinhamentos/OS_<n.º OS>_<data>.html (relatório)
+   e .json (resumo). Aqui só se lê: nada é alterado em ordens.json.
+   ========================================================= */
+async function listarAlinhamentosOS(osId){
+  let dir;
+  try{ dir = await dirHandle.getDirectoryHandle('alinhamentos'); }catch(e){ return []; }
+  const pref = 'OS_' + osId + '_', grupos = {};
+  for await (const [nome, h] of dir.entries()){
+    if (h.kind !== 'file' || !nome.startsWith(pref)) continue;
+    const m = nome.match(/^(.*)\.(html|json)$/i); if (!m) continue;
+    (grupos[m[1]] = grupos[m[1]] || {base: m[1]})[m[2].toLowerCase()] = h;
+  }
+  const lista = Object.values(grupos).filter(x=>x.html);
+  for (const a of lista){
+    if (a.json){ try{ a.info = JSON.parse(await (await a.json.getFile()).text()); }catch(e){} }
+  }
+  lista.sort((a,b)=> b.base.localeCompare(a.base));
+  return lista;
+}
+async function renderAlinhamentosOS(o){
+  const card = document.getElementById('card-alinhamentos');
+  if (!card) return;
+  const lista = await listarAlinhamentosOS(o.id);
+  if (!document.body.contains(card)) return;
+  if (!lista.length){ card.style.display = 'none'; card.innerHTML = ''; return; }
+  card.style.display = '';
+  card.innerHTML = `<h3>🔧 Alinhamento de direção</h3>
+    <table><thead><tr><th>Data</th><th>Viatura</th><th>Resultado</th><th></th></tr></thead><tbody>
+    ${lista.map((a,i)=>{
+      const inf = a.info || {};
+      const d = inf.data ? new Date(inf.data) : null;
+      const quando = d && !isNaN(d) ? d.toLocaleString('pt-PT', {dateStyle:'short', timeStyle:'short'}) : esc(a.base);
+      const res = inf.resultado === 'OK' ? '<span style="color:#2e7d32;font-weight:700;">✔ Dentro das tolerâncias</span>'
+                : inf.resultado === 'FORA' ? '<span style="color:var(--red);font-weight:700;">⚠️ Fora de tolerância</span>' : '—';
+      return `<tr><td>${quando}</td><td>${esc(inf.matricula||'')} ${esc(inf.veiculo||'')}</td><td>${res}</td>
+        <td style="text-align:right;white-space:nowrap;"><button class="btn small" data-alin-ver="${i}">👁️ Ver</button> <button class="btn small" data-alin-imp="${i}">🖨️ Imprimir</button></td></tr>`;
+    }).join('')}
+    </tbody></table>`;
+  const abrir = async (i, imprimir)=>{
+    const w = window.open('', '_blank');   // abre já (no clique) para o navegador não bloquear
+    if (!w){ toast('O navegador bloqueou a janela. Permite janelas (pop-ups) para esta app.', true); return; }
+    try{
+      const txt = await (await lista[i].html.getFile()).text();
+      w.document.open(); w.document.write(txt); w.document.close();
+      if (imprimir) setTimeout(()=>{ w.focus(); w.print(); }, 400);
+    }catch(e){ w.close(); toast('Erro ao abrir o alinhamento: ' + e.message, true); }
+  };
+  card.querySelectorAll('[data-alin-ver]').forEach(b=> b.addEventListener('click', ()=>abrir(+b.dataset.alinVer, false)));
+  card.querySelectorAll('[data-alin-imp]').forEach(b=> b.addEventListener('click', ()=>abrir(+b.dataset.alinImp, true)));
 }
 
 async function renderFotosGrid(o){
