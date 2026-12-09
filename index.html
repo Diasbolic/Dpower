@@ -8592,11 +8592,14 @@ async function carregarPDFLibs(){
 const _pdfTxt = s => String(s==null?'':s).replace(/[   ]/g,' ');
 const _pdfEuro = v => _pdfTxt(fmtMoney(v));
 function _pdfCabecalho(doc, titulo, subtitulo){
-  doc.setFillColor(240,102,29); doc.rect(0,0,210,16,'F');
-  doc.setTextColor(255,255,255); doc.setFont('helvetica','bold'); doc.setFontSize(16); doc.text('DPOWER', 14, 10.5);
-  doc.setFontSize(9); doc.setFont('helvetica','normal'); doc.text('Automotive Engineering · Mecânica · Eletricidade · Eletrónica · Estética Automóvel', 14, 14.2);
-  doc.setTextColor(30,30,30); doc.setFont('helvetica','bold'); doc.setFontSize(15); doc.text(titulo, 14, 27);
-  doc.setFont('helvetica','normal'); doc.setFontSize(10); doc.setTextColor(90,90,90); if (subtitulo) doc.text(subtitulo, 14, 33);
+  doc.setFillColor(0,0,0); doc.rect(0,0,210,30,'F');
+  try{ doc.addImage(LOGO_B64, 'JPEG', 10, 1.5, 49, 27); }catch(e){ doc.setTextColor(255,255,255); doc.setFont('helvetica','bold'); doc.setFontSize(18); doc.text('DPOWER', 14, 16); }
+  doc.setFillColor(240,102,29); doc.rect(0,30,210,1.6,'F');
+  doc.setTextColor(255,255,255); doc.setFont('helvetica','normal'); doc.setFontSize(8.5);
+  doc.text('Mecânica · Eletricidade · Eletrónica · Estética Automóvel', 196, 13, {align:'right'});
+  doc.text(EMAIL_OFICINA, 196, 18, {align:'right'});
+  doc.setTextColor(30,30,30); doc.setFont('helvetica','bold'); doc.setFontSize(15); doc.text(titulo, 14, 42);
+  doc.setFont('helvetica','normal'); doc.setFontSize(10); doc.setTextColor(90,90,90); if (subtitulo) doc.text(subtitulo, 14, 48);
   doc.setTextColor(30,30,30);
 }
 function _pdfRodape(doc){
@@ -8614,7 +8617,7 @@ function dadosPagamentoTexto(){
 async function pdfContasCliente(nome, ordens, cli){
   const jsPDF = await carregarPDFLibs(); const doc = new jsPDF({unit:'mm', format:'a4'});
   _pdfCabecalho(doc, 'Extrato de contas a receber', 'Data: '+fmtDate(new Date().toISOString()));
-  let y = 41; doc.setFontSize(11); doc.setFont('helvetica','bold'); doc.text(_pdfTxt(nome), 14, y); doc.setFont('helvetica','normal'); doc.setFontSize(9.5);
+  let y = 57; doc.setFontSize(11); doc.setFont('helvetica','bold'); doc.text(_pdfTxt(nome), 14, y); doc.setFont('helvetica','normal'); doc.setFontSize(9.5);
   if (cli && cli.nif){ y+=5; doc.text('NIF: '+_pdfTxt(cli.nif), 14, y); }
   const lista = ordens.slice().sort((a,b)=>a.id-b.id);
   const total = lista.reduce((s,o)=>s+ordemSaldo(o),0);
@@ -8636,7 +8639,7 @@ async function pdfResumoOS(o){
   const jsPDF = await carregarPDFLibs(); const doc = new jsPDF({unit:'mm', format:'a4'});
   const c = clienteById(o.clienteId)||{}, v = viaturaById(o.viaturaId)||{};
   _pdfCabecalho(doc, 'Resumo do serviço — OS '+o.id, 'Receção: '+fmtDate(o.dataRececao)+(o.dataEntrega?('  ·  Entrega: '+fmtDate(o.dataEntrega)):''));
-  doc.autoTable({ startY:38, theme:'plain', styles:{fontSize:9.5, cellPadding:1.2}, columnStyles:{0:{fontStyle:'bold',cellWidth:32},2:{fontStyle:'bold',cellWidth:32}},
+  doc.autoTable({ startY:53, theme:'plain', styles:{fontSize:9.5, cellPadding:1.2}, columnStyles:{0:{fontStyle:'bold',cellWidth:32},2:{fontStyle:'bold',cellWidth:32}},
     body:[['Cliente', _pdfTxt(c.nome||o.clienteNomeLivre||''), 'Matrícula', _pdfTxt(v.matricula||o.matriculaLivre||'')],
           ['NIF', _pdfTxt(c.nif||''), 'Viatura', _pdfTxt([v.marca,v.modelo].filter(Boolean).join(' '))],
           ['Contacto', _pdfTxt(c.contacto||''), 'KM / Horas', _pdfTxt(o.kmHoras||'')]] });
@@ -8676,14 +8679,31 @@ function pedirTokenGmail(){
 function _b64utf8(str){ const b = new TextEncoder().encode(str); let s=''; b.forEach(x=>s+=String.fromCharCode(x)); return btoa(s); }
 function _blobB64(blob){ return new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(String(r.result).split(',')[1]); r.onerror=rej; r.readAsDataURL(blob); }); }
 const _wrap76 = s => s.replace(/.{1,76}/g, '$&\r\n').trim();
+/* corpo do email em HTML: faixa preta com o logótipo DPOWER (anexado inline) + texto + rodapé */
+function _htmlEmail(corpo){
+  const corpoHtml = esc(corpo).replace(/\n/g,'<br>');
+  return '<div style="font-family:Arial,Helvetica,sans-serif;max-width:600px;margin:0 auto;color:#222;font-size:14px;line-height:1.5;">'
+    + '<div style="background:#000;text-align:center;padding:10px 0;border-bottom:4px solid #F0661D;"><img src="cid:dpowerlogo" alt="DPOWER — Automotive Engineering" width="236" style="display:inline-block;border:0;"></div>'
+    + '<div style="padding:18px 6px;">'+corpoHtml+'</div>'
+    + '<div style="border-top:1px solid #ddd;padding-top:8px;font-size:11px;color:#777;">DPOWER — Automotive Engineering · Mecânica · Eletricidade · Eletrónica · Estética Automóvel · '+esc(EMAIL_OFICINA)+'</div></div>';
+}
 async function criarRascunhoGmail({para, assunto, corpo, nomePDF, pdf}){
   const tok = await pedirTokenGmail();
   const b = 'dpower_' + Date.now().toString(36);
   const nomeSeguro = nomePDF.replace(/[^A-Za-z0-9_.-]/g,'_');
-  const partes = [ ...(para ? ['To: '+para] : []), 'Subject: =?UTF-8?B?'+_b64utf8(assunto)+'?=', 'MIME-Version: 1.0', 'Content-Type: multipart/mixed; boundary="'+b+'"', '',
-    '--'+b, 'Content-Type: text/plain; charset="UTF-8"', 'Content-Transfer-Encoding: base64', '', _wrap76(_b64utf8(corpo)),
-    '--'+b, 'Content-Type: application/pdf; name="'+nomeSeguro+'"', 'Content-Disposition: attachment; filename="'+nomeSeguro+'"', 'Content-Transfer-Encoding: base64', '', _wrap76(await _blobB64(pdf)),
-    '--'+b+'--', '' ];
+  const bMix = b+'_m', bRel = b+'_r', bAlt = b+'_a';
+  const logoB64 = String(LOGO_B64).split(',')[1];
+  const html = _htmlEmail(corpo);
+  const partes = [ ...(para ? ['To: '+para] : []), 'Subject: =?UTF-8?B?'+_b64utf8(assunto)+'?=', 'MIME-Version: 1.0', 'Content-Type: multipart/mixed; boundary="'+bMix+'"', '',
+    '--'+bMix, 'Content-Type: multipart/related; boundary="'+bRel+'"', '',
+    '--'+bRel, 'Content-Type: multipart/alternative; boundary="'+bAlt+'"', '',
+    '--'+bAlt, 'Content-Type: text/plain; charset="UTF-8"', 'Content-Transfer-Encoding: base64', '', _wrap76(_b64utf8(corpo)),
+    '--'+bAlt, 'Content-Type: text/html; charset="UTF-8"', 'Content-Transfer-Encoding: base64', '', _wrap76(_b64utf8(html)),
+    '--'+bAlt+'--', '',
+    '--'+bRel, 'Content-Type: image/jpeg; name="dpower-logo.jpg"', 'Content-Transfer-Encoding: base64', 'Content-ID: <dpowerlogo>', 'Content-Disposition: inline; filename="dpower-logo.jpg"', '', _wrap76(logoB64),
+    '--'+bRel+'--', '',
+    '--'+bMix, 'Content-Type: application/pdf; name="'+nomeSeguro+'"', 'Content-Disposition: attachment; filename="'+nomeSeguro+'"', 'Content-Transfer-Encoding: base64', '', _wrap76(await _blobB64(pdf)),
+    '--'+bMix+'--', '' ];
   const raw = _b64utf8(partes.join('\r\n')).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
   const resp = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/drafts', { method:'POST', headers:{Authorization:'Bearer '+tok,'Content-Type':'application/json'}, body: JSON.stringify({message:{raw}}) });
   if (!resp.ok){ let m = ''; try{ m = (await resp.json()).error.message; }catch(e){ m = 'HTTP '+resp.status; } if (resp.status===403) m += ' (a API do Gmail precisa de estar ativada no projeto Google — ver instruções)'; throw new Error(m); }
