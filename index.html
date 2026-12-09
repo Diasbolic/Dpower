@@ -6272,7 +6272,7 @@ function renderFinIVA(){
   const desp = DB.despesas.filter(d=>_noPer(d.data||'',f));
   const dedIva = desp.reduce((a,d)=>a+numVal(d.ivaValor),0), despSemIva = desp.filter(d=>d.ivaValor===''||d.ivaValor===undefined).length;
   const aEntregar = liqIva - dedIva;
-  const porPerfil = ['DPOWER','Tânia'].map(p=>{ const l = fat.filter(o=>(o.fatPerfil||'DPOWER')===p); return {p, n:l.length, total:l.reduce((a,o)=>a+tot(o),0), iva:l.reduce((a,o)=>a+tot(o)-baseIva(tot(o),tx(o)),0)}; });
+  const porPerfil = ['DPOWER','Tânia'].map(p=>{ const l = fat.filter(o=>(o.fatPerfil||'DPOWER')===p); return {p, n:new Set(l.map(o=>o.fatNumero||('OS'+o.id))).size, total:l.reduce((a,o)=>a+tot(o),0), iva:l.reduce((a,o)=>a+tot(o)-baseIva(tot(o),tx(o)),0)}; });
   const entreguesSemFatura = DB.ordens.filter(o=>o.estado==='Entregue' && o.faturado!=='Sim');
   const fatSemNum = DB.ordens.filter(o=>o.faturado==='Sim' && !o.fatNumero);
   const pagoSemConta = DB.ordens.filter(o=>numVal(o.valorPago)>0 && (!o.contaId || !o.metodoPag));
@@ -6287,7 +6287,7 @@ function renderFinIVA(){
       <label>IVA</label><select id="iv-taxa">${[23,13,6,0].map(x=>`<option ${x===t?'selected':''}>${x}</option>`).join('')}</select>%</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn small" id="iv-csv">⬇️ Mapa para o contabilista (CSV)</button></div></div>
     <div class="kpis">
-      ${kpiRel('blue', fmtMoney(liqBase), 'Vendas (base)', `${fat.length} faturas`)}
+      ${kpiRel('blue', fmtMoney(liqBase), 'Vendas (base)', `${new Set(fat.map(o=>o.fatNumero||('OS'+o.id))).size} faturas`)}
       ${kpiRel('orange', fmtMoney(liqIva), 'IVA liquidado', '')}
       ${kpiRel('green', fmtMoney(dedIva), 'IVA dedutível', despSemIva?`${despSemIva} despesas sem IVA indicado`:'')}
       ${kpiRel(aEntregar>=0?'amber':'green', (aEntregar>=0?'':'−')+fmtMoney(Math.abs(aEntregar)), aEntregar>=0?'IVA a entregar (estimado)':'IVA a recuperar (estimado)', '')}
@@ -6744,7 +6744,7 @@ function fizPanelHTML(o){
   const c = clienteById(o.clienteId), total = valorOS(o), t = ivaTaxa();
   const feito = o.faturado==='Sim' && o.fatNumero;
   return `<h3 style="margin-top:0;">🧾 Faturação no FIZ</h3>
-    ${feito?`<p style="margin:0 0 10px;"><span class="pill concluido">Faturada</span> <b>${esc(o.fatNumero)}</b> · ${esc(o.fatPerfil||'DPOWER')} · ${fmtDate(o.fatData)}</p>`:`<p class="hint" style="margin-top:0;">${o.fizPendente?'<b style="color:var(--orange)">Marcada como pronta a faturar.</b> ':''}Prepara aqui os dados; depois a fatura é emitida no FIZ e o número fica registado nesta OS.</p>`}
+    ${feito?`<p style="margin:0 0 10px;"><span class="pill concluido">Faturada</span> <b>${esc(o.fatNumero)}</b>${o.fatGrupo?(' <span class="hint">(fatura única: OS '+DB.ordens.filter(x=>x.fatGrupo===o.fatGrupo).map(x=>x.id).sort((a,b)=>a-b).join(', ')+')</span>'):''} · ${esc(o.fatPerfil||'DPOWER')} · ${fmtDate(o.fatData)}</p>`:`<p class="hint" style="margin-top:0;">${o.fizPendente?'<b style="color:var(--orange)">Marcada como pronta a faturar.</b> ':''}Prepara aqui os dados; depois a fatura é emitida no FIZ e o número fica registado nesta OS.</p>`}
     <div class="form-grid cols-3">
       <div class="field"><label>Perfil / NIF</label><select id="fz-perfil"><option ${o.fatPerfil!=='Tânia'?'selected':''}>DPOWER</option><option ${o.fatPerfil==='Tânia'?'selected':''}>Tânia</option></select></div>
       <div class="field"><label>Documento</label><select id="fz-tipo"><option ${o.fatTipo!=='Fatura-recibo'?'selected':''}>Fatura</option><option ${o.fatTipo==='Fatura-recibo'?'selected':''}>Fatura-recibo</option></select></div>
@@ -6780,6 +6780,76 @@ function fizBind(o, view){
     marcarFaturado(o, true);
     try{ await saveOrdens(); toast('Fatura '+num+' registada'); await renderOSDetail(view, o.id); const tb=document.querySelector('[data-tab="entrega"]'); if(tb) tb.click(); }catch(e){ toast('Erro: '+e.message, true); }
   };
+}
+/* ---------- Fatura única para várias OS do mesmo cliente (FIZ) ---------- */
+function fizLinhasGrupo(ords, detalhar){
+  const out = [];
+  ords.slice().sort((a,b)=>a.id-b.id).forEach(o=>{
+    const v = viaturaById(o.viaturaId), tot = valorOS(o), ref = 'OS '+o.id+(v&&v.matricula?(' · '+v.matricula):'')+(v?(' · '+[v.marca,v.modelo].filter(Boolean).join(' ')):'');
+    const desc = (o.descricaoReparacao||o.descricaoAvaria||'').replace(/\s+/g,' ').trim().slice(0,90);
+    if (detalhar){
+      const ls = fizLinhas(o), soma = ls.reduce((a,l)=>a+l.v,0);
+      ls.forEach(l=>out.push({d: ref+' — '+l.d, q:l.q, v:l.v}));
+      if (tot-soma > 0.005) out.push({d: ref+' — Mão de obra'+(desc?(' ('+desc+')'):''), q:1, v: tot-soma});
+    } else out.push({d: ref+(desc?(' — '+desc):''), q:1, v:tot});
+  });
+  return out;
+}
+function fizTextoGrupo(cliente, nomeCli, ords, perfil, tipo, t, detalhar){
+  const linhas = fizLinhasGrupo(ords, detalhar), total = linhas.reduce((a,l)=>a+l.v,0);
+  return ['PEDIDO DE FATURA ÚNICA — FIZ','Perfil/NIF: '+perfil,'Tipo: '+tipo,'Cliente: '+nomeCli,'NIF: '+((cliente&&cliente.nif)||'(consumidor final)'),'Morada: '+((cliente&&cliente.morada)||''),
+    'OS incluídas: '+ords.slice().sort((a,b)=>a.id-b.id).map(o=>o.id).join(', '), '', 'Linhas (valores com IVA incluído | sem IVA):',
+    ...linhas.map(l=>'- '+l.d+' | qtd '+l.q+' | '+l.v.toFixed(2)+' € | '+baseIva(l.v,t).toFixed(2)+' €'), '',
+    'Total (IVA '+t+'% incluído): '+total.toFixed(2)+' €', 'Base: '+baseIva(total,t).toFixed(2)+' € · IVA: '+(total-baseIva(total,t)).toFixed(2)+' €'].join('\n');
+}
+function modalFaturaUnica(nomeCli, ordensConta){
+  const base = ordensConta.find(o=>o.clienteId); const cliente = base ? clienteById(base.clienteId) : null;
+  const naConta = new Set(ordensConta.map(o=>o.id));
+  const cand = (base ? DB.ordens.filter(o=>o.clienteId===base.clienteId) : ordensConta).slice().sort((a,b)=>a.id-b.id);
+  const jaFat = o=>o.faturado==='Sim' && o.fatNumero;
+  openModal(`<h2 style="margin-top:0;">🧾 Uma só fatura — ${esc(nomeCli)}</h2>
+    <p class="hint">Escolhe as OS que entram na mesma fatura. A fatura é emitida no FIZ (semi-automático: tu confirmas) e o número fica registado em todas as OS escolhidas.</p>
+    <div class="card" style="padding:10px 12px;"><table><thead><tr><th></th><th>OS</th><th>Viatura</th><th>Estado</th><th style="text-align:right;">Valor</th></tr></thead><tbody>
+    ${cand.map(o=>{ const v = viaturaById(o.viaturaId); return `<tr><td><input type="checkbox" class="fu-os" value="${o.id}" ${(naConta.has(o.id)&&!jaFat(o))?'checked':''} ${jaFat(o)?'disabled':''}></td><td>OS ${o.id}</td><td>${esc(v?[v.matricula,v.marca,v.modelo].filter(Boolean).join(' · '):(o.matriculaLivre||'—'))}</td><td>${jaFat(o)?'Faturada '+esc(o.fatNumero):esc(o.estado||'')}</td><td style="text-align:right;">${fmtMoney(valorOS(o))}</td></tr>`; }).join('')}
+    </tbody></table></div>
+    <div class="form-grid cols-3">
+      <div class="field"><label>Perfil / NIF</label><select id="fu-perfil"><option>DPOWER</option><option>Tânia</option></select></div>
+      <div class="field"><label>Documento</label><select id="fu-tipo"><option>Fatura</option><option>Fatura-recibo</option></select></div>
+      <div class="field"><label>Taxa de IVA</label><select id="fu-iva">${[23,13,6,0].map(x=>`<option ${x===ivaTaxa()?'selected':''}>${x}</option>`).join('')}</select></div>
+      <div class="field span-2"><label>Linhas da fatura</label><select id="fu-det"><option value="0">Uma linha por OS</option><option value="1">Detalhar materiais e mão de obra</option></select></div>
+      <div class="field"><label>Total / Base / IVA</label><input id="fu-resumo" readonly style="background:#f4f5f6;"></div>
+    </div>
+    <textarea id="fu-texto" readonly style="width:100%;height:150px;font-family:monospace;font-size:12px;margin-top:6px;"></textarea>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+      <button class="btn ghost" id="fu-copiar">📋 Copiar dados para o FIZ</button>
+      <a class="btn ghost" href="https://fiz.co" target="_blank" rel="noopener">Abrir FIZ ↗</a>
+      <button class="btn ghost" id="fu-pronta">✔ Marcar como prontas (uma só fatura)</button>
+    </div>
+    <div class="form-grid cols-3" style="margin-top:10px;">
+      <div class="field"><label>Nº da fatura emitida (FIZ)</label><input id="fu-num" placeholder="ex: FT FIZ2026/15"></div>
+      <div class="field"><label>Data da fatura</label><input type="date" id="fu-data" value="${todayISO()}"></div>
+      <div class="field"><label>&nbsp;</label><button class="btn orange" id="fu-registar" style="width:100%;">Registar em todas as OS</button></div>
+    </div>
+    <p class="hint">Para o Claude emitir no FIZ por ti: marca como prontas e diz no chat <b>"fatura no FIZ as OS prontas"</b> — as OS escolhidas saem numa só fatura e tu confirmas antes de emitir. No perfil da Tânia o número leva <b>-T</b>.</p>
+    <div style="display:flex;justify-content:flex-end;margin-top:6px;"><button class="btn ghost" onclick="closeModal()">Fechar</button></div>`, 820);
+  const g = id=>document.getElementById(id);
+  const sel = ()=>Array.from(document.querySelectorAll('.fu-os:checked')).map(c=>DB.ordens.find(o=>o.id==c.value)).filter(Boolean);
+  const atualiza = ()=>{ const t = parseFloat(g('fu-iva').value), ords = sel(), tx = fizTextoGrupo(cliente, nomeCli, ords, g('fu-perfil').value, g('fu-tipo').value, t, g('fu-det').value==='1');
+    const total = fizLinhasGrupo(ords, false).reduce((a,l)=>a+l.v,0); g('fu-texto').value = ords.length ? tx : 'Escolhe pelo menos uma OS.';
+    g('fu-resumo').value = fmtMoney(total)+' · '+fmtMoney(baseIva(total,t))+' · '+fmtMoney(total-baseIva(total,t)); };
+  ['fu-perfil','fu-tipo','fu-iva','fu-det'].forEach(id=>g(id).addEventListener('change', ()=>{ if (id==='fu-iva') lsSet('ivaTaxa', g('fu-iva').value); atualiza(); }));
+  document.querySelectorAll('.fu-os').forEach(c=>c.addEventListener('change', atualiza)); atualiza();
+  g('fu-copiar').onclick = async ()=>{ try{ await navigator.clipboard.writeText(g('fu-texto').value); toast('Dados copiados — cola no FIZ'); }catch(e){ g('fu-texto').select(); toast('Seleciona e copia o texto', true); } };
+  g('fu-pronta').onclick = async ()=>{ const ords = sel(); if (!ords.length){ toast('Escolhe pelo menos uma OS', true); return; }
+    const gid = 'G'+Date.now().toString(36); ords.forEach(o=>{ o.fizPendente = true; o.fatGrupo = gid; o.fatPerfil = g('fu-perfil').value; o.fatTipo = g('fu-tipo').value; });
+    try{ await saveOrdens(); toast(ords.length+' OS marcadas como prontas (uma só fatura)'); }catch(e){ toast('Erro: '+e.message, true); } };
+  g('fu-registar').onclick = async ()=>{ const ords = sel(); let num = g('fu-num').value.trim();
+    if (!ords.length){ toast('Escolhe pelo menos uma OS', true); return; } if (!num){ toast('Indica o nº da fatura emitida no FIZ', true); return; }
+    const perfil = g('fu-perfil').value; if (perfil==='Tânia' && !/-T$/i.test(num)) num += '-T';
+    if (!confirm('Registar a fatura '+num+' em '+ords.length+' OS ('+ords.map(o=>o.id).join(', ')+')?')) return;
+    const gid = ords[0].fatGrupo || ('G'+Date.now().toString(36)), serie = (ords.find(o=>o.fatSerie)||{}).fatSerie || proximaSerieFatura();
+    ords.forEach(o=>{ o.fatPerfil = perfil; o.fatTipo = g('fu-tipo').value; o.fatNumero = num; o.fatData = g('fu-data').value; o.fatIvaTaxa = parseFloat(g('fu-iva').value); o.fizPendente = false; o.fatGrupo = gid; o.fatSerie = serie; marcarFaturado(o, true); });
+    try{ await saveOrdens(); toast('Fatura '+num+' registada em '+ords.length+' OS'); closeModal(); if (location.hash==='#contas') router(); }catch(e){ toast('Erro: '+e.message, true); } };
 }
 const METODOS_PAG = ['MBWay','Numerário','Transferência bancária','Multibanco'];
 /* Regras: MBWay -> conta 7 (segue por defeito para a conta 2, alterável); Numerário -> conta 5;
@@ -8679,13 +8749,21 @@ function pedirTokenGmail(){
 function _b64utf8(str){ const b = new TextEncoder().encode(str); let s=''; b.forEach(x=>s+=String.fromCharCode(x)); return btoa(s); }
 function _blobB64(blob){ return new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(String(r.result).split(',')[1]); r.onerror=rej; r.readAsDataURL(blob); }); }
 const _wrap76 = s => s.replace(/.{1,76}/g, '$&\r\n').trim();
-/* corpo do email em HTML: faixa preta com o logótipo DPOWER (anexado inline) + texto + rodapé */
+/* corpo do email em HTML: texto + assinatura da DPOWER (logótipo, morada, web, email e contactos) */
 function _htmlEmail(corpo){
-  const corpoHtml = esc(corpo).replace(/\n/g,'<br>');
-  return '<div style="font-family:Arial,Helvetica,sans-serif;max-width:600px;margin:0 auto;color:#222;font-size:14px;line-height:1.5;">'
-    + '<div style="background:#000;text-align:center;padding:10px 0;border-bottom:4px solid #F0661D;"><img src="cid:dpowerlogo" alt="DPOWER — Automotive Engineering" width="236" style="display:inline-block;border:0;"></div>'
-    + '<div style="padding:18px 6px;">'+corpoHtml+'</div>'
-    + '<div style="border-top:1px solid #ddd;padding-top:8px;font-size:11px;color:#777;">DPOWER — Automotive Engineering · Mecânica · Eletricidade · Eletrónica · Estética Automóvel · '+esc(EMAIL_OFICINA)+'</div></div>';
+  const k = corpo.indexOf(_FECHO), texto = k>=0 ? corpo.slice(0,k) : corpo, a = ASSINATURA;
+  const linha = t=>'<div style="margin:0 0 6px;">'+t+'</div>';
+  return '<div style="font-family:Arial,Helvetica,sans-serif;color:#222;font-size:14px;line-height:1.5;">'
+    + '<div>'+esc(texto.replace(/\s+$/,'')).replace(/\n/g,'<br>')+'</div><br>'
+    + '<div>'+_FECHO+'</div>'
+    + '<div style="margin-top:8px;"><img src="cid:dpowerlogo" alt="DPOWER — Automotive Engineering" width="240" style="display:block;border:0;"></div>'
+    + '<div style="margin-top:6px;padding-left:34px;">'
+    + linha('<i><span style="color:#d52b1e;">D</span>POWER®</i>')
+    + linha(esc(a.sub)) + a.morada.map(m=>linha(esc(m))).join('')
+    + linha('Web: <a href="https://'+esc(a.web)+'">'+esc(a.web)+'</a>')
+    + linha('Email: <a href="mailto:'+esc(a.email)+'">'+esc(a.email)+'</a>')
+    + linha('Cont: '+esc(a.tel))
+    + '</div></div>';
 }
 async function criarRascunhoGmail({para, assunto, corpo, nomePDF, pdf}){
   const tok = await pedirTokenGmail();
@@ -8722,7 +8800,9 @@ async function emailAlternativo({para, assunto, corpo, nomePDF, pdf}){
 }
 function descarregarBlob(blob, nome){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=nome; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 1500); }
 function _saudacao(){ const h = new Date().getHours(); return h<12 ? 'Bom dia' : (h<20 ? 'Boa tarde' : 'Boa noite'); }
-function _assinatura(){ return 'Com os melhores cumprimentos,\nDPOWER — Automotive Engineering\n'+EMAIL_OFICINA; }
+const ASSINATURA = {marca:'DPOWER®', sub:'Automotive engineering', morada:['Rua do Rolim Armz 2, 3040-806 Cernache','Coimbra, Portugal'], web:'www.dpowergarage.pt', email:'geral.dpower@gmail.com', tel:'+351 915133292 / 923371632'};
+const _FECHO = 'Com os melhores cumprimentos,';
+function _assinatura(){ const a = ASSINATURA; return _FECHO+'\n\n'+a.marca+'\n'+a.sub+'\n'+a.morada.join('\n')+'\nWeb: '+a.web+'\nEmail: '+a.email+'\nCont: '+a.tel; }
 function corpoEmailContas(nome, ordens, total){
   const pag = dadosPagamentoTexto();
   return _saudacao()+', '+nome+',\n\nSegue em anexo o extrato dos serviços em aberto na DPOWER ('+ordens.length+' ordem'+(ordens.length>1?'s':'')+' de serviço), no valor total de '+_pdfEuro(total)+'.\n\n'
@@ -8849,7 +8929,7 @@ function contasListaHTML(dados){
     const subtotal = ordens.reduce((s,o)=>s+ordemSaldo(o),0);
     return `
     <div class="card">
-      <h3>${esc(nome)} <span style="float:right;color:var(--orange);">${fmtMoney(subtotal)}</span></h3>
+      <h3>${esc(nome)} <span style="float:right;color:var(--orange);">${fmtMoney(subtotal)}</span><button class="btn ghost small" data-fat-unica="${esc(nome)}" style="float:right;margin-right:12px;">🧾 Faturar numa só fatura (FIZ)</button></h3>
       <table>
         <thead><tr><th>OS</th><th>Data</th><th>Viatura</th><th>Descrição da Reparação</th><th>Valor a Pagar</th><th>Valor Pago</th><th>Saldo</th><th>Estado</th></tr></thead>
         <tbody>${ordens.sort((a,b)=>b.id-a.id).map(linhaContaOS).join('')}</tbody>
@@ -8869,6 +8949,7 @@ function atualizarContasView(view){
   bindRowLinks(view);
   document.getElementById('btn-print-contas').onclick = ()=> imprimirContasAReceber(dados);
   document.getElementById('btn-email-contas').onclick = ()=> modalEmailContas(dados);
+  document.querySelectorAll('[data-fat-unica]').forEach(b=>b.onclick = (e)=>{ e.stopPropagation(); modalFaturaUnica(b.dataset.fatUnica, dados.grupos[b.dataset.fatUnica]||[]); });
   return dados;
 }
 
