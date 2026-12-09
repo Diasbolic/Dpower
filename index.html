@@ -278,6 +278,12 @@ legend{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:1.
 }
 .toast.show{display:block;animation:toastin .18s ease-out;}
 .toast.error{background:var(--red);}
+.save-banner{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:200;padding:11px 20px;border-radius:10px;font-size:14px;font-weight:700;color:#fff;background:#1e8449;box-shadow:0 8px 24px rgba(0,0,0,.3);display:none;max-width:92vw;text-align:center;}
+.save-banner.show{display:block;animation:toastin .18s ease-out;}
+.save-banner.erro{background:#c0392b;cursor:pointer;}
+#save-status{font-size:11px;margin-top:8px;color:#8fd19e;line-height:1.4;}
+#save-status.erro{color:#ff9d92;font-weight:700;}
+
 @keyframes toastin{from{transform:translateY(10px);opacity:0;}to{transform:translateY(0);opacity:1;}}
 
 .detail-header{
@@ -640,6 +646,7 @@ legend{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:1.
       </div>
       <div class="hide-mobile">
         Dados guardados em:<br><b id="folder-name">—</b>
+        <div id="save-status"></div>
       </div>
     </div>
   </div>
@@ -653,6 +660,7 @@ legend{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:1.
   <div class="cap" id="lightbox-cap"></div>
 </div>
 <div class="toast" id="toast"></div>
+<div class="save-banner" id="save-banner"></div>
 <div id="print-area"></div>
 
 <script>
@@ -764,7 +772,34 @@ async function limparBackupsAntigos(dir){
     for await (const [nome, h] of b.entries()){ if (h.kind==='directory' && /^\d{4}-\d{2}-\d{2}$/.test(nome) && nome < limite) await b.removeEntry(nome, {recursive:true}); }
   }catch(e){}
 }
+const NOMES_FICHEIRO = {'ordens.json':'Ordens de Serviço','clientes.json':'Clientes','viaturas.json':'Viaturas','orcamentos.json':'Orçamentos','despesas.json':'Despesas','contas-bancarias.json':'Contas bancárias','movimentos-banco.json':'Movimentos bancários'};
+function mostrarBanner(msg, erro){
+  const b = document.getElementById('save-banner'); if (!b) return;
+  b.textContent = msg; b.className = 'save-banner show' + (erro ? ' erro' : '');
+  clearTimeout(mostrarBanner._t);
+  if (!erro) mostrarBanner._t = setTimeout(()=>{ b.className='save-banner'; }, 3500);
+  else b.onclick = ()=>{ b.className='save-banner'; };
+}
+function marcarGravado(filename){
+  const hora = new Date().toLocaleTimeString('pt-PT');
+  const onde = modoDrive ? 'Google Drive' : 'pasta de dados';
+  const nome = NOMES_FICHEIRO[filename] || filename;
+  const st = document.getElementById('save-status');
+  if (st){ st.className=''; st.textContent = '✅ Último registo guardado às ' + hora + ' (' + nome + ')'; }
+  mostrarBanner('✅ Guardado em ' + onde + ' às ' + hora + ' — ' + nome);
+}
+function marcarFalhaGravar(filename, err){
+  const st = document.getElementById('save-status');
+  const msg = (err && err.message) ? err.message : String(err);
+  if (st){ st.className='erro'; st.textContent = '❌ NÃO ficou guardado ('+(NOMES_FICHEIRO[filename]||filename)+')'; }
+  mostrarBanner('❌ NÃO FICOU GUARDADO — ' + msg.slice(0,160) + ' (toca para fechar)', true);
+}
+window.addEventListener('unhandledrejection', ev=>{ const m = String((ev.reason && ev.reason.message) || ev.reason || ''); if (m && !/PASTA_CANCELADA/.test(m)) mostrarBanner('❌ Ocorreu um erro e pode NÃO ter ficado guardado: ' + m.slice(0,140) + ' (toca para fechar)', true); });
 async function writeJSON(dir, filename, data){
+  try{ await writeJSONCore(dir, filename, data); marcarGravado(filename); }
+  catch(e){ marcarFalhaGravar(filename, e); throw e; }
+}
+async function writeJSONCore(dir, filename, data){
   if (FICHEIROS_ESTADO[filename] === 'erro')
     throw new Error(`"${filename}" está protegido porque não foi possível lê-lo ao abrir a app (nada foi alterado). Fecha e volta a abrir a app com a pasta de dados correta/sincronizada.`);
   // alguém (outro PC/telemóvel) alterou o ficheiro desde que o li? então junta as alterações em vez de as apagar
