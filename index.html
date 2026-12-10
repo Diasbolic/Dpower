@@ -2363,6 +2363,15 @@ async function renderOrcamentoDetail(view, id){
     </div>
 
     <div class="card">
+      <h3>Ordem de Serviço associada</h3>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <select id="og-os-sel" style="max-width:420px;"><option value="">— sem OS associada —</option>${DB.ordens.slice().sort((a,b)=>(b.clienteId===o.clienteId)-(a.clienteId===o.clienteId) || b.id-a.id).map(x=>{ const cl = clienteById(x.clienteId), vi = viaturaById(x.viaturaId); return `<option value="${x.id}" ${o.osId===x.id?'selected':''}>OS ${x.id} · ${esc(cl?cl.nome:(x.clienteNomeLivre||''))} · ${esc(vi?vi.matricula:'')} · ${esc(x.estado||'')}</option>`; }).join('')}</select>
+        <button class="btn ghost small" id="btn-og-os">🔗 Guardar associação</button>
+        ${osLigada ? `<a href="#os/${osLigada.id}" class="btn small ghost">Abrir OS ${osLigada.id}</a>` : ''}
+      </div>
+    </div>
+
+    <div class="card">
       <h3>Cliente</h3>
       <div class="form-grid">
         <div class="field"><label>Nome</label><input id="og-cliente-nome" value="${esc(c?.nome)}"></div>
@@ -2419,6 +2428,11 @@ async function renderOrcamentoDetail(view, id){
   _txtOrc.forEach(([id])=>{ const el = document.getElementById(id); if (el) el.addEventListener('input', ()=>{ clearTimeout(_autoOrc); _autoOrc = setTimeout(async ()=>{ if (sincronizarTextosOrc()){ try{ await saveOrcamentos(); }catch(e){} } }, 900); }); });
   document.getElementById('btn-print-orc').addEventListener('click', async ()=>{ if (sincronizarTextosOrc()){ try{ await saveOrcamentos(); }catch(e){} } imprimirOrcamento(o); });
 
+  document.getElementById('btn-og-os').addEventListener('click', async ()=>{
+    const v = document.getElementById('og-os-sel').value;
+    o.osId = v ? Number(v) : null; await saveOrcamentos();
+    toast(v ? 'Orçamento associado à OS '+v : 'Associação removida'); renderOrcamentoDetail(view, o.id);
+  });
   document.getElementById('btn-save-orc-geral').addEventListener('click', async ()=>{
     if (c){
       c.nome = document.getElementById('og-cliente-nome').value.trim();
@@ -3110,6 +3124,10 @@ async function renderOSDetail(view, id){
         <h3>Orçamentos ligados a esta Ordem de Serviço</h3>
         <div id="os-orcamentos-lista"></div>
         <button class="btn orange small" id="btn-novo-orc-os" style="margin-top:10px;">+ Novo Orçamento para esta OS</button>
+        <div style="margin-top:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <select id="os-orc-assoc-sel" style="max-width:360px;"></select>
+          <button class="btn ghost small" id="btn-orc-assoc">🔗 Associar orçamento já existente</button>
+        </div>
       </div>
     </div>
 
@@ -3428,6 +3446,20 @@ function renderPedidosMaterialRows(o){
 }
 
 function renderOSOrcamentosLista(o){
+  const sel = document.getElementById('os-orc-assoc-sel');
+  if (sel){
+    const livres = DB.orcamentos.filter(x=>x.osId!==o.id).sort((a,b)=>(b.clienteId===o.clienteId)-(a.clienteId===o.clienteId) || b.id-a.id);
+    sel.innerHTML = '<option value="">— escolher orçamento —</option>' + livres.map(x=>{
+      const cl = clienteById(x.clienteId), vi = viaturaById(x.viaturaId);
+      return `<option value="${x.id}">ORC ${x.id} · ${esc(cl?cl.nome:'')} · ${esc(vi?vi.matricula:'')}${x.osId?' (já ligado à OS '+x.osId+')':''}</option>`;
+    }).join('');
+    const bt = document.getElementById('btn-orc-assoc');
+    if (bt) bt.onclick = async ()=>{
+      const orc = orcamentoById(sel.value); if (!orc){ toast('Escolhe um orçamento'); return; }
+      if (orc.osId && orc.osId!==o.id && !confirm('Este orçamento já está ligado à OS '+orc.osId+'. Passar para a OS '+o.id+'?')) return;
+      orc.osId = o.id; await saveOrcamentos(); toast('Orçamento ORC '+orc.id+' associado à OS '+o.id); renderOSOrcamentosLista(o);
+    };
+  }
   const el = document.getElementById('os-orcamentos-lista');
   const ligados = DB.orcamentos.filter(orc=>orc.osId===o.id).sort((a,b)=>b.id-a.id);
   if (!ligados.length){
