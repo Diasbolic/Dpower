@@ -2413,7 +2413,11 @@ async function renderOrcamentoDetail(view, id){
     toast('Estado atualizado');
   });
 
-  document.getElementById('btn-print-orc').addEventListener('click', ()=> imprimirOrcamento(o));
+  const _txtOrc = [['og-avaria','descricaoAvaria'],['og-reparacao','descricaoReparacao'],['og-obs','obs']];
+  const sincronizarTextosOrc = ()=>{ let mudou = false; _txtOrc.forEach(([id,k])=>{ const el = document.getElementById(id); if (el){ const v = el.value.trim(); if ((o[k]||'') !== v){ o[k] = v; mudou = true; } } }); return mudou; };
+  let _autoOrc = null;
+  _txtOrc.forEach(([id])=>{ const el = document.getElementById(id); if (el) el.addEventListener('input', ()=>{ clearTimeout(_autoOrc); _autoOrc = setTimeout(async ()=>{ if (sincronizarTextosOrc()){ try{ await saveOrcamentos(); }catch(e){} } }, 900); }); });
+  document.getElementById('btn-print-orc').addEventListener('click', async ()=>{ if (sincronizarTextosOrc()){ try{ await saveOrcamentos(); }catch(e){} } imprimirOrcamento(o); });
 
   document.getElementById('btn-save-orc-geral').addEventListener('click', async ()=>{
     if (c){
@@ -3158,10 +3162,16 @@ async function renderOSDetail(view, id){
   });
 
   document.getElementById('btn-wa-aval').addEventListener('click', ()=> sugerirMensagemWhatsapp(o, c, 'avaliacao'));
-  document.getElementById('btn-print-obra').addEventListener('click', ()=> imprimirFolhaDeObra(o));
-  document.getElementById('btn-print-entrega').addEventListener('click', ()=> imprimirFolhaDeEntrega(o));
-  document.getElementById('btn-email-os').addEventListener('click', ()=> modalEmailOS(o));
-  document.getElementById('btn-print-tudo').addEventListener('click', ()=> imprimirTudoA5(o));
+  /* o texto escrito no separador Geral passa para a OS logo (antes só ao carregar em Guardar) */
+  const _txtOS = [['g-avaria','descricaoAvaria'],['g-reparacao','descricaoReparacao'],['g-localizacao','localizacao']];
+  const sincronizarTextosOS = ()=>{ let mudou = false; _txtOS.forEach(([id,k])=>{ const el = document.getElementById(id); if (el){ const v = el.value.trim(); if ((o[k]||'') !== v){ o[k] = v; mudou = true; } } }); return mudou; };
+  let _autoTxt = null;
+  _txtOS.forEach(([id])=>{ const el = document.getElementById(id); if (el) el.addEventListener('input', ()=>{ clearTimeout(_autoTxt); _autoTxt = setTimeout(async ()=>{ if (sincronizarTextosOS()){ try{ await saveOrdens(); }catch(e){} } }, 900); }); });
+  const antesDeImprimir = async f=>{ if (sincronizarTextosOS()){ try{ await saveOrdens(); }catch(e){} } return f(); };
+  document.getElementById('btn-print-obra').addEventListener('click', ()=> antesDeImprimir(()=>imprimirFolhaDeObra(o)));
+  document.getElementById('btn-print-entrega').addEventListener('click', ()=> antesDeImprimir(()=>imprimirFolhaDeEntrega(o)));
+  document.getElementById('btn-email-os').addEventListener('click', ()=> antesDeImprimir(()=>modalEmailOS(o)));
+  document.getElementById('btn-print-tudo').addEventListener('click', ()=> antesDeImprimir(()=>imprimirTudoA5(o)));
   const btnDelOs = document.getElementById('btn-del-os');
   if (btnDelOs) btnDelOs.addEventListener('click', async ()=>{
     if (!confirm(`Eliminar definitivamente a OS ${o.id}?\n\nEsta ação não pode ser desfeita. As fotos, materiais e pedidos ligados a esta OS também serão perdidos.`)) return;
