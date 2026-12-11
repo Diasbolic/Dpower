@@ -2154,7 +2154,7 @@ async function renderOrdens(view){
    ========================================================= */
 function rowOrcamento(o){
   const c = clienteById(o.clienteId), v = viaturaById(o.viaturaId);
-  const total = (o.materiais||[]).reduce((s,m)=>s+(parseFloat(m.valor)||0),0);
+  const total = (o.materiais||[]).reduce((s,m)=>s+numVal(m.valor),0);
   return `<tr class="row-link" data-goto="#orcamento/${o.id}">
     <td><span class="os-badge">ORC ${o.id}</span></td>
     <td>${esc(c?c.nome:o.clienteNomeLivre||'—')}</td>
@@ -2506,8 +2506,14 @@ function renderOrcamentoMatRows(o){
     inp.addEventListener('change', async (e)=>{
       const i = Number(e.target.closest('tr').dataset.i);
       const f = e.target.dataset.f;
-      o.materiais[i][f] = ['quant','valor'].includes(f) ? (parseFloat(e.target.value)||0) : e.target.value;
+      o.materiais[i][f] = ['quant','valor'].includes(f) ? numVal(e.target.value) : e.target.value;
       await saveOrcamentos();
+      updateOrcMatTotal(o);
+    });
+    /* soma logo enquanto escreves (antes só ao sair do campo) */
+    inp.addEventListener('input', e=>{
+      const i = Number(e.target.closest('tr').dataset.i), f = e.target.dataset.f;
+      o.materiais[i][f] = ['quant','valor'].includes(f) ? numVal(e.target.value) : e.target.value;
       updateOrcMatTotal(o);
     });
   });
@@ -2520,14 +2526,14 @@ function renderOrcamentoMatRows(o){
   });
 }
 function updateOrcMatTotal(o){
-  const total = (o.materiais||[]).reduce((s,m)=>s+(parseFloat(m.valor)||0),0);
+  const total = (o.materiais||[]).reduce((s,m)=>s+numVal(m.valor),0);
   document.getElementById('orc-mat-total').textContent = fmtMoney(total);
 }
 
 function htmlFolhaOrcamento(o){
   const c = clienteById(o.clienteId) || {};
   const v = viaturaById(o.viaturaId) || {};
-  const total = (o.materiais||[]).reduce((s,m)=>s+(parseFloat(m.valor)||0),0);
+  const total = (o.materiais||[]).reduce((s,m)=>s+numVal(m.valor),0);
   const linhas = (o.materiais||[]).length ? o.materiais.map(m=>`
       <tr>
         <td>${esc(m.codigo)}</td><td>${esc(m.descricao)}</td><td>${esc(m.quant)}</td>
@@ -3473,7 +3479,7 @@ function renderOSOrcamentosLista(o){
   el.innerHTML = `<table>
     <thead><tr><th>Orçamento</th><th>Valor</th><th>Emissão → Validade</th><th>Estado</th><th></th></tr></thead>
     <tbody>${ligados.map(orc=>{
-      const total = (orc.materiais||[]).reduce((s,m)=>s+(parseFloat(m.valor)||0),0);
+      const total = (orc.materiais||[]).reduce((s,m)=>s+numVal(m.valor),0);
       return `<tr>
         <td><span class="os-badge">ORC ${orc.id}</span></td>
         <td>${fmtMoney(total)}</td>
@@ -3505,7 +3511,7 @@ async function sincronizarMaterialComCatalogo(m){
   if (existente) return;
   DB.materiais.push({
     id: uid(), codigo: m.codigo.trim(), descricao: m.descricao||'', tipo:'',
-    fornecedor: m.fornecedor||'', pago:'Não', valorCusto:0, valorCobrado: parseFloat(m.valor)||0
+    fornecedor: m.fornecedor||'', pago:'Não', valorCusto:0, valorCobrado: numVal(m.valor)
   });
   await saveMateriaisCatalogo();
   toast('Novo material guardado no catálogo');
@@ -3585,7 +3591,7 @@ function renderMateriaisRows(o){
           itens: [{
             origem: origemCons ? 'Consumivel' : 'Stock',
             codigo: m.codigo, descricao: m.descricao,
-            quantidade: qtd, valorVenda: parseFloat(m.valor)||0,
+            quantidade: qtd, valorVenda: numVal(m.valor),
             valorCusto: (origemStock||origemCons)?.valorCusto || 0
           }],
           pago: 'Não'
@@ -3618,7 +3624,7 @@ function renderMateriaisRows(o){
     });
   });
 }
-function totalMaterialOS(o){ return (o.materiais||[]).reduce((s,m)=>s+(parseFloat(m.valor)||0),0); }
+function totalMaterialOS(o){ return (o.materiais||[]).reduce((s,m)=>s+numVal(m.valor),0); }
 /* Valor a pagar = total dos materiais/mão de obra lançados na OS (enquanto "automático" estiver ativo) */
 function recalcValorPagar(o){
   if (o.valorAuto !== true) return false;
@@ -9238,7 +9244,7 @@ function paginaChecklist(o){
 function htmlFolhaDeEntrega(o, quebraPagina, fotosHtml){
   const c = clienteById(o.clienteId) || {};
   const v = viaturaById(o.viaturaId) || {};
-  const totalMateriais = o.materiais.reduce((s,m)=>s+(parseFloat(m.valor)||0),0);
+  const totalMateriais = o.materiais.reduce((s,m)=>s+numVal(m.valor),0);
   const linhasMat = o.materiais.length ? o.materiais.map(m=>`
       <tr>
         <td>${esc(m.codigo)}</td><td>${esc(m.descricao)}</td><td>${esc(m.quant)}</td>
