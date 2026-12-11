@@ -9408,7 +9408,23 @@ function traduzirDiagnostico(r){
   if (/good|bom|ok|pass/.test(x)) return 'Bom';
   return r;
 }
+/* QR Ultimate Speed (e.dh5z.com/?d=…): o código tem os valores em dígitos seguidos.
+   Exemplo conferido com o ecrã: 2 0560 1218 0444 33 028 062 005 002… = AVALIADO 560 A · 12,18 V · MEDIDO 444 A · SoC 28% · SoH 62% · 5 mΩ */
+function decodificarCodigoD(t){
+  let d = ''; try{ d = new URL(String(t.qrTexto||'').trim()).searchParams.get('d')||''; }catch(e){}
+  const m = d.match(/^(\d)(\d{4})(\d{4})(\d{4})(\d)(\d)(\d{3})(\d{3})(\d{3})(\d{3})/);
+  if (!m) return false;
+  const nom = +m[2], tens = +m[3]/100, med = +m[4], soc = +m[7], soh = +m[8], res = +m[9];
+  if (!(tens>=3 && tens<=32) || soc>100 || soh>100 || nom>3000 || med>5000) return false;
+  const set = (k,v)=>{ if (!String(t[k]||'').trim()) t[k] = v; };
+  set('tensao', String(tens.toFixed(2))); set('cca', med+' A'); set('ccaNominal', nom+' A');
+  set('carga', soc+'%'); set('saude', soh+'%'); set('resistencia', String(res));
+  t.extra = (t.extra||[]).filter(p=>!(p.k==='d' && p.v===d));
+  t.codigoD = {padrao:m[1], tipoBateria:m[5], resultado:m[6], resto:m[10]};
+  return true;
+}
 function completarCamposBateria(t){
+  decodificarCodigoD(t);
   const x = String(t.qrTexto||'').replace(/\u00a0/g,' ');
   const pega = (rx)=>{ const m = x.match(rx); return m ? m[1].replace(',','.') : ''; };
   if (!t.tensao)      t.tensao      = pega(/(\d{1,2}(?:[.,]\d{1,3})?)\s*V\b/);
@@ -9477,7 +9493,9 @@ async function processarFotoBateria(o, file, textoPre){
   if (t.imagem){ set('🤖 A ler os valores com a IA…'); const nIA = await iaBateriaAuto(o, t); if (nIA) t.lido = true; }
   (o.testesBateria || (o.testesBateria=[])).push(t);
   await saveOrdens();
-  set(t.lido ? '✅ QR lido e teste guardado na OS.' : '⚠️ Não consegui ler o QR. A foto ficou guardada — tenta novamente mais perto e direito, ou preenche à mão.');
+  if (t.lido && !t.iaErro) set('✅ QR lido e teste guardado na OS.');
+  else if (t.lido) set('✅ QR lido e guardado. ⚠️ IA não leu o ecrã: '+t.iaErro);
+  else set('⚠️ Não consegui ler o QR. A foto ficou guardada — tenta novamente mais perto e direito, cola o endereço, ou preenche à mão.'+(t.iaErro?' (IA: '+t.iaErro+')':''));
   await renderBateriaLista(o);
 }
 async function renderBateriaLista(o){
@@ -9560,14 +9578,14 @@ async function lerBateriaPorIA(o, t, extras){
   if (!files.length) throw new Error('não há foto do teste');
   const prompt = `És técnico de uma oficina automóvel em Portugal. As imagens são fotos do ecrã de um testador de baterias (marca Ultimate Speed). Podem mostrar valores (tensão em V, CCA medido/nominal, resistência interna em mΩ, SOH/SOC em %, tipo de teste, diagnóstico) e/ou um QR.${t.qrTexto?`\nO QR da máquina contém: ${t.qrTexto}\n(o código a seguir a "d=" é um código do fabricante; usa-o só como pista, NÃO o decifres por adivinhação.)`:''}
 Devolve APENAS um JSON válido, sem markdown, no formato:
-{"tensao":"","cca":"","ccaNominal":"","resistencia":"","saude":"","carga":"","tipoTeste":"","resultado":"","notas":""}
-- tensao: número em volts (ex. "12.45"). cca: CCA medido (só número). ccaNominal: CCA nominal/da bateria (só número). resistencia: só o número em mΩ (ex. "5.00"). saude: SOH em % (só número). carga: SOC em % (só número).
+{"tensao":"","cca":"","ccaNominal":"","resistencia":"","saude":"","carga":"","tipoTeste":"","tipoBateria":"","resultado":"","notas":""}
+- O ecrã/página de resultado em português usa: SoH, SoC, MEDIDO (= CCA medido, em A), AVALIADO (= CCA nominal, em A), TENSÃO (V), STANDARD (EN, SAE...), RESISTÊNCIA (mΩ), TIPO DE VEÍCULO, HORA, e o diagnóstico em letras grandes (ex.: \"BOM ESTADO - RECARREGAR\" = \"Bom – carregar\"; \"BOM ESTADO\" = \"Bom\"; \"SUBSTITUIR\" = \"Substituir\"). A linha por baixo de \"Teste da bateria\" (ex.: \"AGM - configuração plana\") é o tipo de bateria.\n- tensao: número em volts (ex. "12.45"). cca: CCA medido (só número). ccaNominal: CCA nominal/da bateria (só número). resistencia: só o número em mΩ (ex. "5.00"). saude: SOH em % (só número). carga: SOC em % (só número).
 - tipoTeste: ex. "Bateria", "Arranque", "Carga/Alternador". resultado: uma de "Bom", "Bom – carregar", "Substituir", "Célula em curto / defeito", "Não conclusivo", pelo diagnóstico mostrado (Good Battery=Bom, Recharge=Bom – carregar, Replace=Substituir).
 - notas: qualquer outra informação útil lida no ecrã.
 Só preenche o que estiver VISÍVEL e legível. O que não vires fica vazio. Não inventes valores.`;
   const x = await geminiJSONVarios(files, prompt);
   const lim = v=>String(v==null?'':v).trim();
-  const campos = ['tensao','cca','ccaNominal','resistencia','saude','carga','tipoTeste','resultado'];
+  const campos = ['tensao','cca','ccaNominal','resistencia','saude','carga','tipoTeste','tipoBateria','resultado'];
   let n = 0;
   campos.forEach(k=>{ const v = lim(x[k]); if (v && !lim(t[k])){ t[k] = v; n++; } });
   if (lim(x.notas) && !lim(t.notas)) t.notas = lim(x.notas);
@@ -9578,7 +9596,7 @@ Só preenche o que estiver VISÍVEL e legível. O que não vires fica vazio. Nã
 async function iaBateriaAuto(o, t){
   const faltam = !['tensao','cca','saude','carga','resistencia','resultado'].some(k=>t[k]);
   if (!faltam) return 0;
-  try{ if (!(await obterChaveAPI())) return 0; return await lerBateriaPorIA(o, t); }catch(e){ console.warn('IA bateria', e); return 0; }
+  try{ if (!(await obterChaveAPI())){ t.iaErro = 'sem chave Gemini (⚙️ Definições)'; return 0; } return await lerBateriaPorIA(o, t); }catch(e){ console.warn('IA bateria', e); t.iaErro = e.message; return 0; }
 }
 async function lerQRAoVivo(o){
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ toast('Este navegador não deixa usar a câmara aqui. Usa "Tirar foto ao QR".', true); return; }
