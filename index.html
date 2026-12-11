@@ -9474,6 +9474,7 @@ async function processarFotoBateria(o, file, textoPre){
     }
     Object.assign(t, mapearCamposBateria(pares)); completarCamposBateria(t);
   }
+  if (t.imagem){ set('🤖 A ler os valores com a IA…'); const nIA = await iaBateriaAuto(o, t); if (nIA) t.lido = true; }
   (o.testesBateria || (o.testesBateria=[])).push(t);
   await saveOrdens();
   set(t.lido ? '✅ QR lido e teste guardado na OS.' : '⚠️ Não consegui ler o QR. A foto ficou guardada — tenta novamente mais perto e direito, ou preenche à mão.');
@@ -9508,6 +9509,8 @@ async function renderBateriaLista(o){
             <button class="btn orange small" data-act="guardar">💾 Guardar</button>
             <button class="btn ghost small" data-act="imprimir">🖨️ Imprimir A5</button>
             <button class="btn ghost small" data-act="reler">🔄 Ler QR de novo</button>
+            <button class="btn ghost small" data-act="ia">🤖 Ler valores com IA</button>
+            <label class="btn ghost small" style="cursor:pointer;margin:0;">📷 + foto do ecrã (IA)<input type="file" accept="image/*" multiple data-extra="1" style="display:none;"></label>
             <button class="btn danger small" data-act="apagar">🗑️ Apagar</button>
           </div>
         </div>
@@ -9516,6 +9519,14 @@ async function renderBateriaLista(o){
   box.querySelectorAll('.bat-img').forEach(async im=>{ try{ if (im.dataset.f) im.src = await carregarFotoURL(o.id, im.dataset.f); }catch(e){} });
   box.querySelectorAll('.bat-card').forEach(card=>{
     const t = o.testesBateria.find(x=>x.id===card.dataset.id);
+    const ex = card.querySelector('[data-extra]');
+    if (ex) ex.addEventListener('change', async e=>{
+      const fs = Array.from(e.target.files||[]); e.target.value=''; if (!fs.length) return;
+      try{ card.querySelectorAll('[data-k]').forEach(i=>{ t[i.dataset.k] = i.value.trim(); }); toast('🤖 A ler com a IA…'); const n = await lerBateriaPorIA(o,t,fs);
+        for (const f of fs){ try{ if (!t.imagemResultado) t.imagemResultado = await guardarBlobNaOS(o.id, f, 'ecra.jpg'); }catch(_){} }
+        await saveOrdens(); toast(n?('IA preencheu '+n+' campo(s) — confirma os valores'):'A IA não encontrou valores novos', !n); await renderBateriaLista(o); }
+      catch(err){ toast('IA: '+err.message, true); }
+    });
     card.querySelectorAll('[data-act]').forEach(b=>b.addEventListener('click', async ()=>{
       const act = b.dataset.act;
       if (act==='guardar'){ card.querySelectorAll('[data-k]').forEach(i=>{ t[i.dataset.k] = i.value.trim(); }); await saveOrdens(); toast('Teste guardado'); await renderBateriaLista(o); }
@@ -9529,6 +9540,10 @@ async function renderBateriaLista(o){
           await saveOrdens(); toast('QR lido'); await renderBateriaLista(o);
         }catch(e){ toast('Erro: '+e.message, true); }
       }
+      else if (act==='ia'){
+        try{ card.querySelectorAll('[data-k]').forEach(i=>{ t[i.dataset.k] = i.value.trim(); }); toast('🤖 A ler com a IA…'); const n = await lerBateriaPorIA(o,t); await saveOrdens(); toast(n?('IA preencheu '+n+' campo(s) — confirma os valores'):'A IA não encontrou valores novos', !n); await renderBateriaLista(o); }
+        catch(e){ toast('IA: '+e.message, true); }
+      }
       else if (act==='apagar'){
         if (!confirm('Apagar este teste de bateria da OS?')) return;
         if (t.imagem) await apagarBlobDaOS(o.id, t.imagem); if (t.imagemResultado) await apagarBlobDaOS(o.id, t.imagemResultado);
@@ -9536,6 +9551,34 @@ async function renderBateriaLista(o){
       }
     }));
   });
+}
+/* IA (Gemini): lê os valores do ecrã da máquina (e usa o código do QR como pista) */
+async function lerBateriaPorIA(o, t, extras){
+  const files = [];
+  try{ if (t.imagem) files.push(await blobDaOS(o.id, t.imagem)); }catch(e){}
+  (extras||[]).forEach(f=>files.push(f));
+  if (!files.length) throw new Error('não há foto do teste');
+  const prompt = `És técnico de uma oficina automóvel em Portugal. As imagens são fotos do ecrã de um testador de baterias (marca Ultimate Speed). Podem mostrar valores (tensão em V, CCA medido/nominal, resistência interna em mΩ, SOH/SOC em %, tipo de teste, diagnóstico) e/ou um QR.${t.qrTexto?`\nO QR da máquina contém: ${t.qrTexto}\n(o código a seguir a "d=" é um código do fabricante; usa-o só como pista, NÃO o decifres por adivinhação.)`:''}
+Devolve APENAS um JSON válido, sem markdown, no formato:
+{"tensao":"","cca":"","ccaNominal":"","resistencia":"","saude":"","carga":"","tipoTeste":"","resultado":"","notas":""}
+- tensao: número em volts (ex. "12.45"). cca: CCA medido (só número). ccaNominal: CCA nominal/da bateria (só número). resistencia: só o número em mΩ (ex. "5.00"). saude: SOH em % (só número). carga: SOC em % (só número).
+- tipoTeste: ex. "Bateria", "Arranque", "Carga/Alternador". resultado: uma de "Bom", "Bom – carregar", "Substituir", "Célula em curto / defeito", "Não conclusivo", pelo diagnóstico mostrado (Good Battery=Bom, Recharge=Bom – carregar, Replace=Substituir).
+- notas: qualquer outra informação útil lida no ecrã.
+Só preenche o que estiver VISÍVEL e legível. O que não vires fica vazio. Não inventes valores.`;
+  const x = await geminiJSONVarios(files, prompt);
+  const lim = v=>String(v==null?'':v).trim();
+  const campos = ['tensao','cca','ccaNominal','resistencia','saude','carga','tipoTeste','resultado'];
+  let n = 0;
+  campos.forEach(k=>{ const v = lim(x[k]); if (v && !lim(t[k])){ t[k] = v; n++; } });
+  if (lim(x.notas) && !lim(t.notas)) t.notas = lim(x.notas);
+  if (t.resultado && !BAT_RESULTADOS.includes(t.resultado)){ const r = traduzirDiagnostico(t.resultado); if (r) t.resultado = r; }
+  t.lidoPorIA = n > 0;
+  return n;
+}
+async function iaBateriaAuto(o, t){
+  const faltam = !['tensao','cca','saude','carga','resistencia','resultado'].some(k=>t[k]);
+  if (!faltam) return 0;
+  try{ if (!(await obterChaveAPI())) return 0; return await lerBateriaPorIA(o, t); }catch(e){ console.warn('IA bateria', e); return 0; }
 }
 async function lerQRAoVivo(o){
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ toast('Este navegador não deixa usar a câmara aqui. Usa "Tirar foto ao QR".', true); return; }
