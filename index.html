@@ -3058,6 +3058,10 @@ async function renderOSDetail(view, id){
           <label style="color:var(--orange);font-weight:700;cursor:pointer;">📷 Escolher foto do QR<input type="file" id="bat-input" accept="image/*" multiple style="display:none;"></label>
           <label class="camera-only-mobile" style="cursor:pointer;">📸 Tirar foto ao QR<input type="file" id="bat-camera" accept="image/*" capture="environment" style="display:none;"></label>
         </div>
+        <div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:10px;">
+          <button class="btn orange small" id="bat-live" type="button">📡 Ler QR com a câmara (ao vivo)</button>
+          <button class="btn ghost small" id="bat-colar" type="button">✍️ Colar o endereço/código do QR</button>
+        </div>
         <div id="bat-estado" class="hint" style="margin-top:8px;font-weight:600;"></div>
       </div>
       <div id="bat-lista"></div>
@@ -9444,7 +9448,7 @@ async function blobDaOS(osId, filename){ const dir = await osFotosDir(osId,false
 const BAT_RESULTADOS = ['','Bom','Bom – carregar','Substituir','Célula em curto / defeito','Não conclusivo'];
 function corResultadoBat(r){ r=(r||'').toLowerCase(); if (/subst|defeit|curto|ruim|mau|bad|replace/.test(r)) return '#c0392b'; if (/carreg|recharg|aten|fraca|weak|low/.test(r)) return '#d68910'; if (/bom|good|ok|pass/.test(r)) return '#1e8449'; return '#555'; }
 
-async function processarFotoBateria(o, file){
+async function processarFotoBateria(o, file, textoPre){
   const estado = document.getElementById('bat-estado'); const set = m=>{ if (estado) estado.textContent = m; };
   set('⏳ A ler o QR…');
   const t = {id:'B'+Date.now().toString(36), quando:new Date().toISOString(), imagem:'', imagemResultado:'', qrTexto:'', ligacao:'', ligacaoErro:'',
@@ -9454,7 +9458,7 @@ async function processarFotoBateria(o, file){
     canvas = await imagemParaCanvas(file, 1600);
     const blob = await new Promise(r=>canvas.toBlob(r,'image/jpeg',0.82));
     t.imagem = await guardarBlobNaOS(o.id, blob, 'bateria.jpg');
-    t.qrTexto = await lerQRDeImagem(blob);
+    t.qrTexto = textoPre || await lerQRDeImagem(blob);
   }catch(e){ console.warn('bateria', e); set('⚠️ '+e.message); }
   if (t.qrTexto){
     t.lido = true;
@@ -9533,12 +9537,78 @@ async function renderBateriaLista(o){
     }));
   });
 }
+async function lerQRAoVivo(o){
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ toast('Este navegador não deixa usar a câmara aqui. Usa "Tirar foto ao QR".', true); return; }
+  openModal(`<h2 style="margin-top:0;">📡 Ler QR da máquina</h2>
+    <div style="position:relative;background:#000;border-radius:10px;overflow:hidden;">
+      <video id="qr-video" playsinline muted autoplay style="width:100%;max-height:60vh;display:block;"></video>
+      <div style="position:absolute;inset:18% 18%;border:3px solid #ff7a00;border-radius:12px;pointer-events:none;"></div>
+    </div>
+    <div id="qr-msg" class="hint" style="margin:8px 0;font-weight:600;">⏳ A abrir a câmara…</div>
+    <div id="qr-zoom-box" style="display:none;margin-bottom:8px;">🔍 Zoom <input type="range" id="qr-zoom" style="width:60%;"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;"><button class="btn ghost" id="qr-fechar" type="button">Cancelar</button></div>`, 560);
+  const video = document.getElementById('qr-video'), msg = document.getElementById('qr-msg');
+  let stream = null, parar = false;
+  const fim = ()=>{ parar = true; try{ stream && stream.getTracks().forEach(t=>t.stop()); }catch(e){} };
+  document.getElementById('qr-fechar').onclick = ()=>{ fim(); closeModal(); };
+  try{
+    stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}, width:{ideal:1920}, height:{ideal:1080}}, audio:false});
+  }catch(e){ msg.textContent = '⚠️ Sem acesso à câmara ('+(e.message||e.name)+'). Permite a câmara no navegador, ou usa "Tirar foto ao QR".'; return; }
+  video.srcObject = stream; try{ await video.play(); }catch(e){}
+  const trk = stream.getVideoTracks()[0];
+  try{
+    const cap = trk.getCapabilities ? trk.getCapabilities() : {};
+    if (cap.focusMode && cap.focusMode.includes('continuous')) await trk.applyConstraints({advanced:[{focusMode:'continuous'}]});
+    if (cap.zoom){ const z = document.getElementById('qr-zoom'); z.min = cap.zoom.min; z.max = cap.zoom.max; z.step = cap.zoom.step||0.1; z.value = Math.min(cap.zoom.max, Math.max(cap.zoom.min, 2));
+      await trk.applyConstraints({advanced:[{zoom:Number(z.value)}]}); document.getElementById('qr-zoom-box').style.display='block';
+      z.oninput = ()=>trk.applyConstraints({advanced:[{zoom:Number(z.value)}]}).catch(()=>{}); }
+  }catch(e){}
+  msg.textContent = 'Aponta ao QR do ecrã da máquina, direito e parado. Aproxima até ficar nítido.';
+  const jsQR = await carregarJsQR().catch(()=>null);
+  const det = ('BarcodeDetector' in window) ? new BarcodeDetector({formats:['qr_code']}) : null;
+  const cv = document.createElement('canvas'), cx = cv.getContext('2d', {willReadFrequently:true});
+  let n = 0;
+  while (!parar){
+    await new Promise(r=>setTimeout(r, 140));
+    if (!document.getElementById('qr-video')){ fim(); return; }
+    if (!video.videoWidth) continue;
+    const k = Math.min(1, 1280/video.videoWidth); cv.width = Math.round(video.videoWidth*k); cv.height = Math.round(video.videoHeight*k);
+    cx.drawImage(video,0,0,cv.width,cv.height);
+    let txt = '';
+    try{ if (det){ const r = await det.detect(cv); if (r && r[0] && r[0].rawValue) txt = r[0].rawValue; } }catch(e){}
+    if (!txt && jsQR && (n++ % 2 === 0)){ const d = cx.getImageData(0,0,cv.width,cv.height); const r = jsQR(d.data, cv.width, cv.height, {inversionAttempts:'attemptBoth'}); if (r && r.data) txt = r.data; }
+    if (txt){
+      const blob = await new Promise(r=>cv.toBlob(r,'image/jpeg',0.85));
+      fim(); closeModal();
+      await processarFotoBateria(o, blob, txt);
+      return;
+    }
+  }
+}
+async function colarQRBateria(o){
+  openModal(`<h2 style="margin-top:0;">✍️ Colar o endereço do QR</h2>
+    <p class="hint">Cola aqui o endereço ou texto que aparece quando lês o QR com o telemóvel (por exemplo https://e.dh5z.com/?d=…).</p>
+    <textarea id="qr-colado" rows="4" style="width:100%;" placeholder="https://…"></textarea>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px;"><button class="btn ghost" id="qr-c-x" type="button">Cancelar</button><button class="btn orange" id="qr-c-ok" type="button">Guardar teste</button></div>`, 520);
+  document.getElementById('qr-c-x').onclick = closeModal;
+  document.getElementById('qr-c-ok').onclick = async ()=>{
+    const txt = document.getElementById('qr-colado').value.trim(); if (!txt){ toast('Cola o endereço do QR', true); return; }
+    closeModal();
+    const t = {id:'B'+Date.now().toString(36), quando:new Date().toISOString(), imagem:'', imagemResultado:'', qrTexto:txt, ligacao:'', ligacaoErro:'', tensao:'', cca:'', ccaNominal:'', saude:'', carga:'', resultado:'', tipoBateria:'', notas:'', extra:[], lido:true};
+    let pares = paresDoTexto(txt);
+    if (/^https?:\/\//i.test(txt)){ t.ligacao = txt; const c = await obterConteudoLigacao(txt); if (c.erro) t.ligacaoErro = c.erro; if (c.pares && c.pares.length) pares = pares.concat(c.pares); }
+    Object.assign(t, mapearCamposBateria(pares)); completarCamposBateria(t);
+    (o.testesBateria || (o.testesBateria=[])).push(t); await saveOrdens(); toast('Teste de bateria guardado na OS'); await renderBateriaLista(o);
+  };
+}
 function iniciarBateria(o){
   const pre = ()=>carregarJsQR().catch(()=>{});
   const tab = document.querySelector('[data-tab="bateria"]'); if (tab) tab.addEventListener('click', pre, {once:true});
   const onFile = async e=>{ const fs = Array.from(e.target.files||[]); e.target.value=''; for (const f of fs) await processarFotoBateria(o, f); };
   document.getElementById('bat-input').addEventListener('change', onFile);
   document.getElementById('bat-camera').addEventListener('change', onFile);
+  document.getElementById('bat-live').addEventListener('click', ()=>lerQRAoVivo(o));
+  document.getElementById('bat-colar').addEventListener('click', ()=>colarQRBateria(o));
   renderBateriaLista(o);
 }
 async function htmlTesteBateria(o, t, quebra){
