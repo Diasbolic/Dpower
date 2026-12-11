@@ -3003,6 +3003,13 @@ async function renderOSDetail(view, id){
     <div class="tabpanel active" id="tab-geral">
       <div class="card">
         <h3>Cliente</h3>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;padding:10px;background:#fff7ec;border:1px dashed #ff7a00;border-radius:8px;">
+          <b>🔄 Mudou o cliente desta OS?</b>
+          <select id="g-trocar-cli" style="max-width:300px;"><option value="">— escolher outro cliente —</option>${DB.clientes.slice().sort((a,b)=>String(a.nome||'').localeCompare(String(b.nome||''),'pt')).filter(x=>x.id!==o.clienteId).map(x=>`<option value="${esc(x.id)}">${esc(x.nome||'(sem nome)')}${x.nif?' · '+esc(x.nif):''}</option>`).join('')}</select>
+          <button class="btn small orange" id="btn-trocar-cli" type="button">Passar para este cliente</button>
+          <button class="btn small ghost" id="btn-novo-cli-os" type="button">➕ Novo cliente</button>
+          <div class="hint" style="flex-basis:100%;margin:0;">Só esta OS muda de cliente; o cliente anterior e as suas outras OS ficam como estão. Os campos abaixo editam os dados do cliente atual.</div>
+        </div>
         <div class="form-grid">
           <div class="field"><label>Nome</label><input id="g-cliente-nome" value="${esc(c?.nome)}"></div>
           <div class="field"><label>Contacto</label><input id="g-cliente-contacto" value="${esc(c?.contacto)}"></div>
@@ -3215,6 +3222,22 @@ async function renderOSDetail(view, id){
   });
 
   // guardar dados gerais
+  const trocarClienteOS = async (novoId)=>{
+    const novo = clienteById(novoId); if (!novo) return;
+    const antigo = clienteById(o.clienteId);
+    if (!confirm('Passar a OS '+o.id+' de "'+(antigo?antigo.nome:'—')+'" para "'+novo.nome+'"?')) return;
+    if (v && v.clienteId && v.clienteId!==novoId){
+      const outras = DB.ordens.filter(x=>x.id!==o.id && x.viaturaId===v.id).length;
+      if (!outras || confirm('A viatura '+(v.matricula||'')+' passa também para "'+novo.nome+'"? (OK = sim; Cancelar = a viatura fica com o cliente anterior)')) { v.clienteId = novoId; await saveViaturas(); }
+    }
+    o.clienteId = novoId; o.historicoClientes = (o.historicoClientes||[]).concat([{de:antigo?antigo.id:null, deNome:antigo?antigo.nome:'', para:novoId, quando:new Date().toISOString()}]);
+    await saveOrdens(); toast('OS '+o.id+' passou para '+novo.nome); renderOSDetail(view, o.id);
+  };
+  document.getElementById('btn-trocar-cli').addEventListener('click', ()=>{ const id = document.getElementById('g-trocar-cli').value; if (!id){ toast('Escolhe o cliente', true); return; } trocarClienteOS(id); });
+  document.getElementById('btn-novo-cli-os').addEventListener('click', async ()=>{
+    const nome = (prompt('Nome do novo cliente:')||'').trim(); if (!nome) return;
+    const cli = {id:uid(), nome, contacto:'', morada:'', nif:'', email:''}; DB.clientes.push(cli); await saveClientes(); trocarClienteOS(cli.id);
+  });
   document.getElementById('btn-save-geral').addEventListener('click', async ()=>{
     if (c){
       c.nome = document.getElementById('g-cliente-nome').value.trim();
