@@ -613,7 +613,7 @@ legend{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:1.
     <div class="brand">
       <img id="brand-logo" class="brand-logo" alt="DPOWER">
       <div class="sub">Gestão de Oficina</div>
-      <div class="sub" id="versao-app" style="opacity:.6;font-size:10px;margin-top:2px;">versão 20/12 23:30</div>
+      <div class="sub" id="versao-app" style="opacity:.6;font-size:10px;margin-top:2px;">versão 20/12 23:55</div>
     </div>
     <nav id="nav">
       <a href="#nova-os" class="primary-btn">+ Nova Ordem de Serviço</a>
@@ -2440,27 +2440,32 @@ async function renderOrcamentoDetail(view, id){
     toast(v ? 'Orçamento associado à OS '+v : 'Associação removida'); renderOrcamentoDetail(view, o.id);
   });
   document.getElementById('btn-save-orc-geral').addEventListener('click', async ()=>{
-    if (c){
-      c.nome = document.getElementById('og-cliente-nome').value.trim();
-      c.contacto = document.getElementById('og-cliente-contacto').value.trim();
-      c.morada = document.getElementById('og-cliente-morada').value.trim();
-      c.nif = document.getElementById('og-cliente-nif').value.trim();
-      c.email = document.getElementById('og-cliente-email').value.trim();
-      await saveClientes();
-    }
-    if (v){
-      v.matricula = document.getElementById('og-viat-matricula').value.trim();
-      v.marca = document.getElementById('og-viat-marca').value.trim();
-      v.modelo = document.getElementById('og-viat-modelo').value.trim();
-      await saveViaturas();
-    }
+    const gv = id=>document.getElementById(id).value.trim();
+    /* Cliente: se o nome mudou, este orçamento passa para OUTRO cliente (existente ou novo) — o cliente anterior e os outros orçamentos não mudam */
+    const nome = gv('og-cliente-nome');
+    const dadosCli = {contacto:gv('og-cliente-contacto'), morada:gv('og-cliente-morada'), nif:gv('og-cliente-nif'), email:gv('og-cliente-email')};
+    let cli = c, mudouCli = false;
+    if (nome && (!c || nome.toLowerCase() !== String(c.nome||'').toLowerCase())){
+      cli = DB.clientes.find(x=>String(x.nome||'').toLowerCase()===nome.toLowerCase());
+      if (!cli){ cli = {id:uid(), nome, ...dadosCli}; DB.clientes.push(cli); await saveClientes(); }
+      o.clienteId = cli.id; mudouCli = true;
+    } else if (c){ Object.assign(c, dadosCli); c.nome = nome || c.nome; await saveClientes(); }
+    /* Viatura: o mesmo critério pela matrícula */
+    const mat = gv('og-viat-matricula');
+    let via = v, mudouVia = false;
+    if (mat && (!v || mat.toLowerCase() !== String(v.matricula||'').toLowerCase())){
+      via = DB.viaturas.find(x=>String(x.matricula||'').toLowerCase()===mat.toLowerCase());
+      if (!via){ via = {id:uid(), matricula:mat, marca:gv('og-viat-marca'), modelo:gv('og-viat-modelo'), clienteId: cli?cli.id:null}; DB.viaturas.push(via); await saveViaturas(); }
+      o.viaturaId = via.id; mudouVia = true;
+    } else if (v){ v.marca = gv('og-viat-marca'); v.modelo = gv('og-viat-modelo'); await saveViaturas(); }
     o.data = document.getElementById('og-data').value;
     o.validade = document.getElementById('og-validade').value;
     o.descricaoAvaria = document.getElementById('og-avaria').value.trim();
     o.descricaoReparacao = document.getElementById('og-reparacao').value.trim();
     o.obs = document.getElementById('og-obs').value.trim();
     await saveOrcamentos();
-    toast('Alterações guardadas');
+    toast(mudouCli||mudouVia ? 'Guardado — este orçamento passou para '+(mudouCli?'o cliente '+cli.nome:'a viatura '+via.matricula)+'; os outros não mudaram' : 'Alterações guardadas');
+    if (mudouCli||mudouVia) renderOrcamentoDetail(view, o.id);
   });
 
   document.getElementById('btn-dup-orc').addEventListener('click', async ()=>{
