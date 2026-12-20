@@ -613,7 +613,7 @@ legend{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:1.
     <div class="brand">
       <img id="brand-logo" class="brand-logo" alt="DPOWER">
       <div class="sub">Gestão de Oficina</div>
-      <div class="sub" id="versao-app" style="opacity:.6;font-size:10px;margin-top:2px;">versão 20/12 22:45</div>
+      <div class="sub" id="versao-app" style="opacity:.6;font-size:10px;margin-top:2px;">versão 20/12 23:30</div>
     </div>
     <nav id="nav">
       <a href="#nova-os" class="primary-btn">+ Nova Ordem de Serviço</a>
@@ -2362,6 +2362,7 @@ async function renderOrcamentoDetail(view, id){
           ${ESTADOS_ORCAMENTO.map(e=>`<option ${o.estado===e?'selected':''}>${e}</option>`).join('')}
         </select>
         <button class="btn orange small" id="btn-print-orc">🖨️ Imprimir Orçamento</button>
+        <button class="btn ghost small" id="btn-dup-orc" title="Cria um novo orçamento com os mesmos dados e valores">📄 Criar orçamento igual</button>
         <a href="#orcamentos" class="btn ghost small">← Voltar</a>
       </div>
     </div>
@@ -2462,6 +2463,19 @@ async function renderOrcamentoDetail(view, id){
     toast('Alterações guardadas');
   });
 
+  document.getElementById('btn-dup-orc').addEventListener('click', async ()=>{
+    if (sincronizarTextosOrc()){ try{ await saveOrcamentos(); }catch(e){} }
+    const hoje = todayISO();
+    let dias = 15;
+    if (o.data && o.validade){ const d = Math.round((new Date(o.validade) - new Date(o.data))/86400000); if (d>0 && d<400) dias = d; }
+    const val = new Date(); val.setDate(val.getDate()+dias);
+    const copia = JSON.parse(JSON.stringify(o));
+    Object.assign(copia, {id: nextOrcamentoId(), data: hoje, validade: val.toISOString().slice(0,10), estado: 'Pendente', criadoEm: new Date().toISOString(), copiaDe: o.id});
+    DB.orcamentos.push(copia);
+    await saveOrcamentos();
+    toast('Criado o orçamento '+copia.id+' igual ao '+o.id);
+    location.hash = '#orcamento/'+copia.id;
+  });
   document.getElementById('btn-del-orc').addEventListener('click', async ()=>{
     if (!confirm('Eliminar este orçamento?')) return;
     DB.orcamentos = DB.orcamentos.filter(x=>x.id!==o.id);
