@@ -613,7 +613,7 @@ legend{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:1.
     <div class="brand">
       <img id="brand-logo" class="brand-logo" alt="DPOWER">
       <div class="sub">Gestão de Oficina</div>
-      <div class="sub" id="versao-app" style="opacity:.6;font-size:10px;margin-top:2px;">versão 11/12 14:10</div>
+      <div class="sub" id="versao-app" style="opacity:.6;font-size:10px;margin-top:2px;">versão 20/12 22:45</div>
     </div>
     <nav id="nav">
       <a href="#nova-os" class="primary-btn">+ Nova Ordem de Serviço</a>
@@ -2236,6 +2236,7 @@ function renderNovoOrcamento(view, osIdParam){
         <div class="field span-2"><label>Morada</label><input id="fo-cliente-morada" value="${esc(cOrigem?.morada)}"></div>
         <div class="field"><label>Contacto</label><input id="fo-cliente-contacto" value="${esc(cOrigem?.contacto)}"></div>
         <div class="field"><label>NIF</label><input id="fo-cliente-nif" value="${esc(cOrigem?.nif)}"></div>
+        <div class="field"><label>E-mail</label><input id="fo-cliente-email" value="${esc(cOrigem?.email)}"></div>
       </div>
     </fieldset>
 
@@ -2273,6 +2274,7 @@ function renderNovoOrcamento(view, osIdParam){
     document.getElementById('fo-cliente-morada').value = c?.morada || '';
     document.getElementById('fo-cliente-contacto').value = c?.contacto || '';
     document.getElementById('fo-cliente-nif').value = c?.nif || '';
+    document.getElementById('fo-cliente-email').value = c?.email || '';
   });
   document.getElementById('fo-viat-matricula').addEventListener('change', (e)=>{
     const v = DB.viaturas.find(x=>x.matricula.toLowerCase()===e.target.value.trim().toLowerCase());
@@ -2291,9 +2293,10 @@ function renderNovoOrcamento(view, osIdParam){
       morada: document.getElementById('fo-cliente-morada').value.trim(),
       contacto: document.getElementById('fo-cliente-contacto').value.trim(),
       nif: document.getElementById('fo-cliente-nif').value.trim(),
+      email: document.getElementById('fo-cliente-email').value.trim(),
     };
     if (!cliente){
-      cliente = { id: uid(), nome: nomeCliente, ...camposClienteOrc, email: '' };
+      cliente = { id: uid(), nome: nomeCliente, ...camposClienteOrc };
       DB.clientes.push(cliente);
       await saveClientes();
     } else {
@@ -2379,6 +2382,7 @@ async function renderOrcamentoDetail(view, id){
         <div class="field"><label>Contacto</label><input id="og-cliente-contacto" value="${esc(c?.contacto)}"></div>
         <div class="field span-2"><label>Morada</label><input id="og-cliente-morada" value="${esc(c?.morada)}"></div>
         <div class="field"><label>NIF</label><input id="og-cliente-nif" value="${esc(c?.nif)}"></div>
+        <div class="field"><label>E-mail</label><input id="og-cliente-email" value="${esc(c?.email)}"></div>
       </div>
     </div>
     <div class="card">
@@ -2440,6 +2444,7 @@ async function renderOrcamentoDetail(view, id){
       c.contacto = document.getElementById('og-cliente-contacto').value.trim();
       c.morada = document.getElementById('og-cliente-morada').value.trim();
       c.nif = document.getElementById('og-cliente-nif').value.trim();
+      c.email = document.getElementById('og-cliente-email').value.trim();
       await saveClientes();
     }
     if (v){
@@ -2507,14 +2512,17 @@ function renderOrcamentoMatRows(o){
     inp.addEventListener('change', async (e)=>{
       const i = Number(e.target.closest('tr').dataset.i);
       const f = e.target.dataset.f;
-      o.materiais[i][f] = ['quant','valor'].includes(f) ? numVal(e.target.value) : e.target.value;
+      if (f!=='quant' && f!=='valor') o.materiais[i][f] = e.target.value;
+      else if (!e.target._jaAplicado) aplicarCampoMaterial(o.materiais[i], f, e.target.value, e.target.closest('tr'));
+      e.target._jaAplicado = false;
       await saveOrcamentos();
       updateOrcMatTotal(o);
     });
     /* soma logo enquanto escreves (antes só ao sair do campo) */
     inp.addEventListener('input', e=>{
       const i = Number(e.target.closest('tr').dataset.i), f = e.target.dataset.f;
-      o.materiais[i][f] = ['quant','valor'].includes(f) ? numVal(e.target.value) : e.target.value;
+      if (f==='quant' || f==='valor'){ aplicarCampoMaterial(o.materiais[i], f, e.target.value, e.target.closest('tr')); e.target._jaAplicado = true; }
+      else o.materiais[i][f] = e.target.value;
       updateOrcMatTotal(o);
     });
   });
@@ -2528,7 +2536,7 @@ function renderOrcamentoMatRows(o){
 }
 function updateOrcMatTotal(o){
   const total = (o.materiais||[]).reduce((s,m)=>s+numVal(m.valor),0);
-  document.getElementById('orc-mat-total').textContent = fmtMoney(total);
+  const el = document.getElementById('orc-mat-total'); if (el) el.textContent = fmtMoney(total);
 }
 
 function htmlFolhaOrcamento(o){
@@ -2550,6 +2558,7 @@ function htmlFolhaOrcamento(o){
       <div class="doc-row"><div class="k">Contacto</div><div class="v">${esc(c.contacto)}</div></div>
       <div class="doc-row"><div class="k">Morada</div><div class="v">${esc(c.morada)}</div></div>
       <div class="doc-row"><div class="k">NIF</div><div class="v">${esc(c.nif)}</div></div>
+      <div class="doc-row"><div class="k">E-mail</div><div class="v">${esc(c.email)}</div></div>
     </div>
 
     <h2 class="doc-section">Dados do Veículo / Equipamento</h2>
@@ -2581,6 +2590,7 @@ function htmlFolhaOrcamento(o){
     <div class="doc-warranty">
       Orçamento válido por 15 dias após a data de emissão, em orçamentos acima de 1000€ pode ser solicitado uma percentagem do valor total do orçamento.
     </div>
+    <div class="doc-warranty" style="font-weight:700;">IVA à taxa de 0% — isento ao abrigo do art.º 53.º do CIVA.</div>
     <div class="doc-foot">DPOWER — Automotive Engineering · Documento gerado a ${fmtDate(new Date().toISOString())}</div>
   </div>`;
 }
@@ -3634,9 +3644,17 @@ function renderMateriaisRows(o){
     inp.addEventListener('change', async (e)=>{
       const i = Number(e.target.closest('tr').dataset.i);
       const f = e.target.dataset.f;
-      o.materiais[i][f] = ['quant','valor'].includes(f) ? (parseFloat(e.target.value)||0) : e.target.value;
+      if (f!=='quant' && f!=='valor') o.materiais[i][f] = e.target.value;
+      else if (!e.target._jaAplicado) aplicarCampoMaterial(o.materiais[i], f, e.target.value, e.target.closest('tr'));
+      e.target._jaAplicado = false;
       await saveOrdens();
       await sincronizarMaterialComCatalogo(o.materiais[i]);
+      updateMatTotal(o);
+    });
+    inp.addEventListener('input', e=>{
+      const f = e.target.dataset.f; if (f!=='quant' && f!=='valor') return;
+      const i = Number(e.target.closest('tr').dataset.i);
+      aplicarCampoMaterial(o.materiais[i], f, e.target.value, e.target.closest('tr')); e.target._jaAplicado = true;
       updateMatTotal(o);
     });
   });
@@ -3647,6 +3665,18 @@ function renderMateriaisRows(o){
       renderMateriaisRows(o);
     });
   });
+}
+/* Alterar a quantidade reescala o valor da linha (valor ÷ qtd anterior × nova qtd); alterar o valor só muda o valor */
+function aplicarCampoMaterial(m, f, raw, tr){
+  if (f==='quant'){
+    const q0 = numVal(m.quant), q1 = numVal(raw), v0 = numVal(m.valor);
+    m.quant = q1;
+    if (q0>0 && q1>0 && v0>0 && q0!==q1){
+      m.valor = Math.round(v0/q0*q1*100)/100;
+      const iv = tr && tr.querySelector('input[data-f="valor"]'); if (iv) iv.value = m.valor;
+    }
+  } else if (f==='valor') m.valor = numVal(raw);
+  else m[f] = raw;
 }
 function totalMaterialOS(o){ return (o.materiais||[]).reduce((s,m)=>s+numVal(m.valor),0); }
 /* Valor a pagar = total dos materiais/mão de obra lançados na OS (enquanto "automático" estiver ativo) */
@@ -4702,7 +4732,7 @@ function subtotalClienteFornecedorDoc(doc){
   return (doc.itens||[]).reduce((s,i)=> s + (parseFloat(i.valorCliente)||0), 0);
 }
 function totalClienteFornecedorDoc(doc){
-  return subtotalClienteFornecedorDoc(doc) * (1 + TAXA_IVA);
+  return subtotalClienteFornecedorDoc(doc) * ivaClienteFator();
 }
 function lucroFornecedorDoc(doc){
   return totalClienteFornecedorDoc(doc) - totalFornecedorDoc(doc);
@@ -4787,7 +4817,7 @@ function abrirModalFornecedorDoc(id){
     <p class="hint" id="mfd-ia-status" style="margin-top:-8px;"></p>
 
     <h3 style="margin-top:18px;">Itens do Documento</h3>
-    <p class="hint" style="margin-top:-8px;">Para itens ligados a uma OS, o valor que entra na OS é o <b>Valor Cliente + IVA (23%)</b>; se o material já estiver lançado à mão nessa OS, não é duplicado — só é verificado o valor. A IA lê o nº de OS, "venda direta" ou "material interno" escritos à mão. "Valor Nosso" é o custo pago ao fornecedor. "Desc. %" é a margem/majoração aplicada sobre o Valor Nosso para calcular o Valor Cliente (podes ajustar o Valor Cliente à mão depois, se quiseres). Escolhe o "Destino" de cada linha: <b>Cliente</b> liga a uma Ordem de Serviço, <b>Consumível</b> lança automaticamente como despesa de Consumíveis, <b>Stock</b> soma automaticamente ao stock. É acrescentado automaticamente IVA a 23% sobre todos os totais.</p>
+    <p class="hint" style="margin-top:-8px;">Para itens ligados a uma OS, o valor que entra na OS é o <b>Valor Cliente${ivaTaxa()?' + IVA ('+ivaTaxa()+'%)':' (sem IVA — isento, art. 53.º do CIVA)'}</b>; se o material já estiver lançado à mão nessa OS, não é duplicado — só é verificado o valor. A IA lê o nº de OS, "venda direta" ou "material interno" escritos à mão. "Valor Nosso" é o custo pago ao fornecedor. "Desc. %" é a margem/majoração aplicada sobre o Valor Nosso para calcular o Valor Cliente (podes ajustar o Valor Cliente à mão depois, se quiseres). Escolhe o "Destino" de cada linha: <b>Cliente</b> liga a uma Ordem de Serviço, <b>Consumível</b> lança automaticamente como despesa de Consumíveis, <b>Stock</b> soma automaticamente ao stock. É acrescentado automaticamente IVA a 23% sobre todos os totais.</p>
     <div style="overflow-x:auto;">
     <table class="mat-table" style="min-width:760px;">
       <thead><tr><th style="width:70px;">Código</th><th>Descrição</th><th style="width:75px;">Valor Nosso (custo)</th><th style="width:65px;">Desc. %</th><th style="width:75px;">Valor Cliente</th><th style="width:110px;">Destino</th><th style="width:140px;">Ordem de Serviço</th><th></th></tr></thead>
@@ -4795,7 +4825,7 @@ function abrirModalFornecedorDoc(id){
       <tfoot>
         <tr class="mat-total-row"><td colspan="2" style="text-align:right;">Subtotal (Nosso / custo)</td><td id="mfd-subtotal">0,00 €</td><td colspan="4"></td></tr>
         <tr class="mat-total-row"><td colspan="2" style="text-align:right;">Total Nosso c/ IVA (23%)</td><td id="mfd-total">0,00 €</td><td colspan="4"></td></tr>
-        <tr class="mat-total-row"><td colspan="2" style="text-align:right;">Total Cliente c/ IVA (23%)</td><td id="mfd-total-cliente">0,00 €</td><td colspan="4"></td></tr>
+        <tr class="mat-total-row"><td colspan="2" style="text-align:right;">Total Cliente${ivaTaxa()?' c/ IVA ('+ivaTaxa()+'%)':' (sem IVA)'}</td><td id="mfd-total-cliente">0,00 €</td><td colspan="4"></td></tr>
       </tfoot>
     </table>
     </div>
@@ -4953,7 +4983,7 @@ function abrirModalFornecedorDoc(id){
         if (!osAlvo.materiais) osAlvo.materiais = [];
         if (!(parseFloat(it.valorCliente)||0)) it.valorCliente = valorClienteDoItem(it);
         const vCli = parseFloat(it.valorCliente)||0;
-        const valorLinha = comIva ? Math.round(vCli*(1+TAXA_IVA)*100)/100 : vCli;
+        const valorLinha = comIva ? Math.round(vCli*ivaClienteFator()*100)/100 : vCli;
         // já foi lançado à mão nesta OS? (mesmo código ou mesma descrição) → não duplica, só verifica o valor
         const nk = x=>semAcentos(x).replace(/[^a-z0-9]/g,'');
         const jaLancada = osAlvo.materiais.find(m=>!m.fornecedorDocId && ((nk(it.codigo) && nk(m.codigo)===nk(it.codigo)) || (nk(it.descricao) && nk(m.descricao)===nk(it.descricao))));
@@ -6801,7 +6831,8 @@ async function apagarFotoDaObra(id, filename){
   await saveObras();
 }
 /* ---------- Faturação FIZ (preparação + registo) ---------- */
-function ivaTaxa(){ const t = parseFloat(lsGet('ivaTaxa')); return isNaN(t) ? 23 : t; }
+function ivaTaxa(){ const t = parseFloat(lsGet('ivaTaxa')); return isNaN(t) ? 0 : t; }  /* isento de IVA (art. 53.º do CIVA) */
+function ivaClienteFator(){ return 1 + ivaTaxa()/100; }
 function baseIva(total, t){ t = (t===undefined?ivaTaxa():t); return total/(1+t/100); }
 function fizLinhas(o){
   const ms = (o.materiais||[]).filter(m=>m && (m.descricao||m.codigo));
