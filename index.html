@@ -639,7 +639,7 @@ legend{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:1.
     <div class="brand">
       <img id="brand-logo" class="brand-logo" alt="DPOWER">
       <div class="sub">Gestão de Oficina</div>
-      <div class="sub" id="versao-app" style="opacity:.6;font-size:10px;margin-top:2px;">versão 21/12 00:40</div>
+      <div class="sub" id="versao-app" style="opacity:.6;font-size:10px;margin-top:2px;">versão 21/12 00:55</div>
     </div>
     <nav id="nav">
       <a href="#nova-os" class="primary-btn">+ Nova Ordem de Serviço</a>
@@ -2026,7 +2026,7 @@ function resTabRel(el){
   el.querySelector('#rr-graf').onchange = e=>{ _resTipoGraf = e.target.value; el.querySelector('#rr-grafbox').innerHTML = resGraficoMensal(_resTipoGraf); };
   el.querySelector('#rr-print').onclick = ()=>{
     imprimir(`<style>@page{size:A4;margin:12mm;} .doc-table{font-size:10.5px!important;} .doc-table th{font-size:9.5px!important;padding:4px 6px!important;} .doc-table td{padding:4px 6px!important;}</style><div class="doc" style="font-size:12px;">${docHead('Relatório de Resíduos','DPOWER — Gestão de resíduos de oficina', '', '')}<h2 class="doc-section">Período: ${esc(d.P.lbl)}</h2>${resHtmlRelatorio(d)}
-      <div class="doc-foot">DPOWER — Automotive Engineering · Gerado a ${fmtDate(new Date().toISOString())} · Códigos LER indicativos: confirmar com o operador licenciado.</div></div>`);
+      <div class="doc-foot">DPOWER — Automotive Engineering · Gerado a ${fmtDate(new Date().toISOString())} · Códigos da Lista Europeia de Resíduos (Decisão 2014/955/UE) · * = resíduo perigoso.</div></div>`);
   };
   el.querySelector('#rr-csv').onclick = ()=>{
     const q = s=>'"'+String(s==null?'':s).replace(/"/g,'""')+'"';
@@ -2039,7 +2039,7 @@ function resTabRel(el){
 function resTabCfg(el){
   const cfg = resCfg();
   el.innerHTML = `<div class="res-box"><h3 style="margin-top:0;">⚙️ Tipos de resíduo e capacidades</h3>
-    <p class="hint">A capacidade máxima e o alerta podem ser alterados quando quiseres. O alerta avisa quando o armazém chega a essa percentagem; a 100% aparece a vermelho.</p>
+    <p class="hint">🇪🇺 Códigos da <b>Lista Europeia de Resíduos (LER)</b>, Decisão 2014/955/UE — iguais em todos os países; o asterisco (*) indica resíduo perigoso. Notas: pastilhas com amianto = 16 01 11*; anticongelante sem substâncias perigosas = 16 01 15; filtros de combustível seguem o 16 01 07* (prática do setor — confirma com o operador de recolha). </p><p class="hint">A capacidade máxima e o alerta podem ser alterados quando quiseres. O alerta avisa quando o armazém chega a essa percentagem; a 100% aparece a vermelho.</p>
     <div style="overflow-x:auto;"><table class="mat-table"><thead><tr><th></th><th>Nome</th><th>Unidade</th><th>Capacidade máx.</th><th>Alerta %</th><th>Cód. LER</th><th>Ativo</th><th></th></tr></thead><tbody id="rc-body"></tbody></table></div>
     <button class="btn ghost small" id="rc-add" style="margin-top:10px;">+ Novo tipo de resíduo</button>
     <hr style="margin:18px 0;border:none;border-top:1px solid #c8e6c9;">
