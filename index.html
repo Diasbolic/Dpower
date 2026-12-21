@@ -533,6 +533,32 @@ legend{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:1.
   .btn, .btn.small{min-height:38px;}
   #nav .primary-btn{min-height:0;}
 }
+
+.res-page{position:relative;background:linear-gradient(180deg,#e8f5e9 0%,#c8e6c9 40%,#a5d6a7 75%,#81c784 100%);}
+.res-page::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 12% 8%,rgba(255,255,255,.7),transparent 22%),radial-gradient(circle at 88% 14%,rgba(255,255,255,.5),transparent 20%);}
+.res-page>*{position:relative;z-index:1;}
+.res-hero{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;background:linear-gradient(135deg,#1b5e20,#2e7d32 55%,#558b2f);border-radius:14px;padding:18px 22px;box-shadow:0 6px 18px rgba(27,94,32,.35);margin-bottom:14px;}
+.res-tabs{margin-bottom:12px;}
+.res-tabs .tab-btn{background:rgba(255,255,255,.65);}
+.res-tabs .tab-btn.active{background:#2e7d32;color:#fff;}
+.res-box,.res-card,.res-kpi{background:rgba(255,255,255,.92);border:1px solid #a5d6a7;border-radius:12px;padding:14px 16px;box-shadow:0 2px 8px rgba(46,125,50,.12);margin-bottom:14px;}
+.res-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:2px;}
+.res-kpi{margin:0 0 12px;text-align:center;}
+.res-kpi .n{font-size:24px;font-weight:800;color:#1b5e20;}
+.res-kpi .l{font-size:12px;color:#4a6b4f;}
+.res-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;margin-bottom:2px;}
+.res-card{margin:0;}
+.res-n{font-size:28px;font-weight:800;color:#1b5e20;margin:6px 0 4px;}
+.res-n small{font-size:14px;font-weight:600;color:#4a6b4f;}
+.res-bar{height:12px;background:#e0efe1;border-radius:8px;overflow:hidden;}
+.res-bar>div{height:100%;border-radius:8px;transition:width .4s;}
+.res-alerta{background:#fff3e0;border:1px solid #ffb74d;border-left:6px solid #ef6c00;border-radius:10px;padding:10px 14px;margin-bottom:12px;color:#7a3b00;}
+.res-ok{background:#e8f5e9;border:1px solid #81c784;border-left:6px solid #2e7d32;border-radius:10px;padding:10px 14px;margin-bottom:12px;color:#1b5e20;font-weight:600;}
+.res-arvores{z-index:0!important;position:sticky;bottom:0;margin-top:-40px;pointer-events:none;height:150px;}
+.res-arvores svg{position:absolute;bottom:0;left:0;}
+.res-page .doc-table{width:100%;font-size:13px;}
+.res-page .doc-table th{font-size:11.5px;padding:6px 8px;}
+.res-page .doc-table td{padding:6px 8px;border-bottom:1px solid #dcedc8;}
 </style>
 <style id="ck-css">
 .ck-top{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:14px;}
@@ -613,7 +639,7 @@ legend{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:1.
     <div class="brand">
       <img id="brand-logo" class="brand-logo" alt="DPOWER">
       <div class="sub">Gestão de Oficina</div>
-      <div class="sub" id="versao-app" style="opacity:.6;font-size:10px;margin-top:2px;">versão 20/12 23:55</div>
+      <div class="sub" id="versao-app" style="opacity:.6;font-size:10px;margin-top:2px;">versão 21/12 00:40</div>
     </div>
     <nav id="nav">
       <a href="#nova-os" class="primary-btn">+ Nova Ordem de Serviço</a>
@@ -632,6 +658,7 @@ legend{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:1.
       <a href="#faturacao" data-route="faturacao" data-super="1"><span class="ico">🧾</span><span class="label">Faturação</span></a>
       <a href="#obras" data-route="obras"><span class="ico">⚡</span><span class="label">Obras Elétricas</span></a>
       <a href="#despesas" data-route="despesas"><span class="ico">🧾</span><span class="label">Despesas</span></a>
+      <a href="#residuos" data-route="residuos"><span class="ico">♻️</span><span class="label">Gestão de Resíduos</span><span id="nav-res-badge" style="display:none;margin-left:6px;background:#c62828;color:#fff;border-radius:10px;padding:0 6px;font-size:11px;font-weight:700;"></span></a>
       <a href="#financas" data-route="financas" data-super="1"><span class="ico">📊</span><span class="label">Gestão Financeira</span></a>
       <a href="#obras-gestao" data-route="obras-gestao" data-super="1"><span class="ico">📈</span><span class="label">Gestão de Obras</span></a>
       <a href="#bancos" data-route="bancos" data-super="1"><span class="ico">🏦</span><span class="label">Contas Bancárias</span></a>
@@ -683,7 +710,7 @@ if (setupLogoEl) setupLogoEl.src = LOGO_B64;
    ESTADO GLOBAL E ACESSO A FICHEIROS (File System Access API)
    ========================================================= */
 let dirHandle = null;
-let DB = { clientes: [], viaturas: [], ordens: [], materiais: [], despesas: [], colaboradores: [], orcamentos: [], fornecedorDocs: [], pontos: [], stock: [], consumiveis: [], vendasDiretas: [], frotaCortesia: [], emprestimosCortesia: [], obras: [], contas: [], movBanco: [], epis: [] };
+let DB = { clientes: [], viaturas: [], ordens: [], materiais: [], despesas: [], colaboradores: [], orcamentos: [], fornecedorDocs: [], pontos: [], stock: [], consumiveis: [], vendasDiretas: [], frotaCortesia: [], emprestimosCortesia: [], obras: [], contas: [], movBanco: [], epis: [], resTipos: [], resMovs: [], resCfg: [] };
 
 const IDB_NAME = 'dpower-oficina';
 const IDB_STORE = 'config';
@@ -1016,7 +1043,7 @@ function mostrarOpcaoGoogle(){
 }
 
 /* ---------- versões, fusão de alterações (vários PCs/telemóveis) e atualização automática ---------- */
-const FICHEIRO_PARA_DB = {'clientes.json':'clientes','viaturas.json':'viaturas','ordens.json':'ordens','materiais.json':'materiais','despesas.json':'despesas','colaboradores.json':'colaboradores','orcamentos.json':'orcamentos','fornecedor-docs.json':'fornecedorDocs','folha-ponto.json':'pontos','stock.json':'stock','consumiveis.json':'consumiveis','vendas-diretas.json':'vendasDiretas','frota-cortesia.json':'frotaCortesia','emprestimos-cortesia.json':'emprestimosCortesia','obras.json':'obras','contas-bancarias.json':'contas','movimentos-banco.json':'movBanco','epis.json':'epis'};
+const FICHEIRO_PARA_DB = {'clientes.json':'clientes','viaturas.json':'viaturas','ordens.json':'ordens','materiais.json':'materiais','despesas.json':'despesas','colaboradores.json':'colaboradores','orcamentos.json':'orcamentos','fornecedor-docs.json':'fornecedorDocs','folha-ponto.json':'pontos','stock.json':'stock','consumiveis.json':'consumiveis','vendas-diretas.json':'vendasDiretas','frota-cortesia.json':'frotaCortesia','emprestimos-cortesia.json':'emprestimosCortesia','obras.json':'obras','contas-bancarias.json':'contas','movimentos-banco.json':'movBanco','epis.json':'epis','residuos-tipos.json':'resTipos','residuos-movs.json':'resMovs','residuos-config.json':'resCfg'};
 const FILE_BASE = {};   // nome -> {token, map:Map(id->json)}
 function tokenDeFicheiro(f){ return (f.modifiedTime ? Date.parse(f.modifiedTime) : f.lastModified) + ':' + f.size; }
 function mapaDeIds(v){
@@ -1044,7 +1071,7 @@ function fundirListas(local, remoto, base){
   return {novos, atualiz, apagados};
 }
 let remotoPendente = false;
-const ROTAS_SEGURAS_RELOAD = ['dashboard','ordens','clientes','viaturas','materiais','fornecedores','contas-pagar','stock','consumiveis','venda-direta','contas','faturacao','financas','obras','obras-gestao','bancos','despesas','cortesia','colaboradores','orcamentos'];
+const ROTAS_SEGURAS_RELOAD = ['dashboard','ordens','clientes','viaturas','materiais','fornecedores','contas-pagar','stock','consumiveis','venda-direta','contas','faturacao','financas','obras','obras-gestao','bancos','despesas','cortesia','colaboradores','orcamentos','residuos'];
 async function aplicarAtualizacoesRemotas(){
   const dados = await getDadosDir();
   for (const [fn, key] of Object.entries(FICHEIRO_PARA_DB)){
@@ -1227,6 +1254,10 @@ async function loadDB(){
   DB.contas = await readJSON(dados, 'contas-bancarias.json', []);
   DB.movBanco = await readJSON(dados, 'movimentos-banco.json', []);
   DB.epis = await readJSON(dados, 'epis.json', []);
+  DB.resTipos = await readJSON(dados, 'residuos-tipos.json', []);
+  DB.resMovs = await readJSON(dados, 'residuos-movs.json', []);
+  DB.resCfg = await readJSON(dados, 'residuos-config.json', []);
+  normalizarResiduos();
   // ---- verificações de segurança dos dados ----
   const E = FICHEIROS_ESTADO, chave = ['clientes.json','ordens.json','colaboradores.json'];
   if (chave.every(f=>E[f]==='nao-existe')){
@@ -1278,7 +1309,10 @@ async function loadDB(){
 async function saveOrcamentos(){ await writeJSON(await getDadosDir(), 'orcamentos.json', DB.orcamentos); }
 async function saveClientes(){ await writeJSON(await getDadosDir(), 'clientes.json', DB.clientes); }
 async function saveViaturas(){ await writeJSON(await getDadosDir(), 'viaturas.json', DB.viaturas); }
-async function saveOrdens(){ await writeJSON(await getDadosDir(), 'ordens.json', DB.ordens); }
+async function saveOrdens(){
+  try{ if (resSyncTodas()) await saveResMovs(); }catch(e){ console.warn('resíduos', e); }
+  await writeJSON(await getDadosDir(), 'ordens.json', DB.ordens);
+}
 async function saveMateriaisCatalogo(){ await writeJSON(await getDadosDir(), 'materiais.json', DB.materiais); }
 async function saveDespesas(){ await writeJSON(await getDadosDir(), 'despesas.json', DB.despesas); }
 async function saveColaboradores(){ await writeJSON(await getDadosDir(), 'colaboradores.json', DB.colaboradores); }
@@ -1342,7 +1376,7 @@ async function tentarLogin(){
 }
 
 function ajustarNavParaUtilizador(){
-  const rotasAdmin = ['dashboard','orcamentos','clientes','viaturas','materiais','fornecedores','stock','consumiveis','venda-direta','contas','contas-pagar','faturacao','financas','cortesia','colaboradores','definicoes','bancos','obras-gestao','despesas'];
+  const rotasAdmin = ['dashboard','orcamentos','clientes','viaturas','materiais','fornecedores','stock','consumiveis','venda-direta','contas','contas-pagar','faturacao','financas','cortesia','colaboradores','definicoes','bancos','obras-gestao','despesas','residuos'];
   document.querySelectorAll('#nav a[data-route]').forEach(a=>{
     if (a.dataset.super && !currentUser.isSuper){ a.style.display = 'none'; return; }
     if (a.dataset.route === 'obras'){ a.style.display = ''; return; }   // técnicos também veem as obras que lhes foram atribuídas
@@ -1629,6 +1663,410 @@ document.getElementById('modal-bg').addEventListener('click', (e)=>{ if(e.target
 /* =========================================================
    ROUTER
    ========================================================= */
+/* =========================================================
+   GESTÃO DE RESÍDUOS (Admin e Super; colaboradores não têm acesso)
+   ========================================================= */
+const RES_TIPOS_BASE = [
+  {id:'oleo',nome:'Óleo usado',un:'L',cap:400,ler:'13 02 05*',cor:'#6d4c41',ico:'🛢️'},
+  {id:'anticong',nome:'Anticongelante usado',un:'L',cap:200,ler:'16 01 14*',cor:'#00acc1',ico:'🧊'},
+  {id:'ferroso',nome:'Material ferroso',un:'kg',cap:1000,ler:'16 01 17',cor:'#78909c',ico:'🔩'},
+  {id:'pastilhas',nome:'Pastilhas de travão',un:'un',cap:100,ler:'16 01 12',cor:'#8d6e63',ico:'🛑'},
+  {id:'f-oleo',nome:'Filtros de óleo usados',un:'un',cap:200,ler:'16 01 07*',cor:'#ef6c00',ico:'🛢️'},
+  {id:'f-ar',nome:'Filtros de ar',un:'un',cap:100,ler:'15 02 03',cor:'#7cb342',ico:'💨'},
+  {id:'f-hab',nome:'Filtros de habitáculo / pólen',un:'un',cap:100,ler:'15 02 03',cor:'#9ccc65',ico:'🌼'},
+  {id:'f-comb',nome:'Filtros de combustível',un:'un',cap:100,ler:'16 01 07*',cor:'#f9a825',ico:'⛽'},
+  {id:'baterias',nome:'Baterias usadas',un:'un',cap:20,ler:'16 06 01*',cor:'#d32f2f',ico:'🔋'},
+  {id:'travoes',nome:'Líquido de travões usado',un:'L',cap:50,ler:'16 01 13*',cor:'#ad1457',ico:'💧'},
+  {id:'embalagens',nome:'Embalagens contaminadas',un:'un',cap:100,ler:'15 01 10*',cor:'#6a1b9a',ico:'🧴'},
+  {id:'panos',nome:'Panos / absorventes contaminados',un:'kg',cap:100,ler:'15 02 02*',cor:'#455a64',ico:'🧽'},
+  {id:'outros',nome:'Outros resíduos',un:'un',cap:100,ler:'',cor:'#546e7a',ico:'♻️'}
+];
+async function saveResTipos(){ await writeJSON(await getDadosDir(), 'residuos-tipos.json', DB.resTipos); }
+async function saveResMovs(){ await writeJSON(await getDadosDir(), 'residuos-movs.json', DB.resMovs); }
+async function saveResCfg(){ await writeJSON(await getDadosDir(), 'residuos-config.json', DB.resCfg); }
+function normalizarResiduos(){
+  if (!Array.isArray(DB.resTipos)) DB.resTipos = [];
+  if (!Array.isArray(DB.resMovs)) DB.resMovs = [];
+  if (!Array.isArray(DB.resCfg)) DB.resCfg = [];
+  if (!DB.resTipos.length) DB.resTipos = RES_TIPOS_BASE.map(t=>({...t, alertaPct:80, ativo:true}));
+  if (!DB.resCfg.length) DB.resCfg = [{id:'cfg', inicio: todayISO(), operador:''}];
+}
+function resCfg(){ normalizarResiduos(); return DB.resCfg[0]; }
+function resTipo(id){ return DB.resTipos.find(t=>t.id===id); }
+function resQ(n){ return (Number(n)||0).toLocaleString('pt-PT',{maximumFractionDigits:2}); }
+function resStock(tipoId){ return DB.resMovs.reduce((s,m)=> m.tipoId!==tipoId ? s : s + (m.sentido==='saida' ? -1 : 1)*(Number(m.qtd)||0), 0); }
+function resNivel(t){
+  const cap = Number(t.cap)||0, st = resStock(t.id), pct = cap>0 ? st/cap*100 : 0;
+  const al = Number(t.alertaPct)||80;
+  return {st, cap, pct, cls: pct>=100?'cheio':(pct>=al?'alerta':'ok')};
+}
+function resAlertas(){ return DB.resTipos.filter(t=>t.ativo!==false).map(t=>({t, ...resNivel(t)})).filter(x=>x.cls!=='ok'); }
+function resAtualizarBadge(){
+  const el = document.getElementById('nav-res-badge'); if (!el) return;
+  try{ const n = resAlertas().length; el.textContent = n || ''; el.style.display = n ? 'inline-block' : 'none'; }catch(e){}
+}
+/* ---- deteção automática a partir dos materiais da OS ---- */
+function resDetetar(desc, quant){
+  const t = semAcentos(desc||''), q = numVal(quant);
+  if (!t || !(q>0)) return [];
+  const litros = ()=>{ const m = t.match(/(\d+(?:[.,]\d+)?)\s*(?:l|lt|lts|litros?)\b/); return m ? numVal(m[1])*q : q; };
+  if (/\bfiltro/.test(t)){
+    if (/oleo/.test(t)) return [{tipoId:'f-oleo', qtd:q}];
+    if (/habitaculo|polen|pollen|cabine|cabina/.test(t)) return [{tipoId:'f-hab', qtd:q}];
+    if (/combustivel|gasoleo|gasolina|diesel/.test(t)) return [{tipoId:'f-comb', qtd:q}];
+    if (/\bar\b|\bde ar\b|\bar$/.test(t)) return [{tipoId:'f-ar', qtd:q}];
+    return [];
+  }
+  if (/anticongelante|refrigerante|coolant|liquido de refrigeracao/.test(t)) return [{tipoId:'anticong', qtd:litros()}];
+  if (/liquido (de )?trav|\bdot ?[345]\b/.test(t)) return [{tipoId:'travoes', qtd:litros()}];
+  if (/\boleo\b/.test(t) && !/trav/.test(t)) return [{tipoId:'oleo', qtd:litros()}];
+  if (/pastilha/.test(t)) return [{tipoId:'pastilhas', qtd:q}];
+  if (/\bbateria\b/.test(t) && !/terminal|cabo|carregador|teste|borne|suporte|tampa|fixa|bandeja|sensor/.test(t)) return [{tipoId:'baterias', qtd:q}];
+  return [];
+}
+function resAutoDaOS(o){
+  const soma = {};
+  const add = (d,q)=>resDetetar(d,q).forEach(r=>{ soma[r.tipoId] = (soma[r.tipoId]||0) + r.qtd; });
+  (o.materiais||[]).forEach(m=>{ if ((m.destino||'Cliente')!=='VendaDireta') add(m.descricao||m.codigo, m.quant); });
+  (o.consumiveisUsados||[]).forEach(c=>add(c.descricao||c.codigo, c.quantidade));
+  Object.keys(soma).forEach(k=>{ soma[k] = Math.round(soma[k]*100)/100; });
+  return soma;
+}
+/* mantém as entradas automáticas de uma OS iguais aos materiais lançados (quantidades editadas à mão ficam como estão) */
+function resSyncOS(o){
+  normalizarResiduos();
+  let mudou = false;
+  const ativa = o.estado !== 'Cancelado' && (o.dataRececao || todayISO()) >= (resCfg().inicio || '0000');
+  const auto = ativa ? resAutoDaOS(o) : {};
+  const existentes = DB.resMovs.filter(m=>m.origem==='auto' && m.osId===o.id);
+  for (const [tipoId, qtd] of Object.entries(auto)){
+    if (!resTipo(tipoId)) continue;
+    const ex = existentes.find(m=>m.tipoId===tipoId);
+    if (ex){ if (!ex.editado && ex.qtd !== qtd){ ex.qtd = qtd; mudou = true; } }
+    else { DB.resMovs.push({id:'a-'+o.id+'-'+tipoId, data:o.dataRececao||todayISO(), tipoId, qtd, sentido:'entrada', origem:'auto', osId:o.id, editado:false, obs:''}); mudou = true; }
+  }
+  for (const ex of existentes){
+    if (auto[ex.tipoId]===undefined && !ex.editado){ DB.resMovs = DB.resMovs.filter(m=>m!==ex); mudou = true; }
+  }
+  return mudou;
+}
+function resSyncTodas(){
+  normalizarResiduos();
+  let mudou = false;
+  const ids = new Set(DB.ordens.map(o=>o.id));
+  const antes = DB.resMovs.length;
+  DB.resMovs = DB.resMovs.filter(m=>!(m.origem==='auto' && !ids.has(m.osId) && !m.editado));
+  if (DB.resMovs.length !== antes) mudou = true;
+  for (const o of DB.ordens){ if (resSyncOS(o)) mudou = true; }
+  return mudou;
+}
+const _origSaveOrdensRes = null;
+/* ---- ecrã do pedido de fecho da OS ---- */
+function resMovsDaOS(osId){ return DB.resMovs.filter(m=>m.osId===osId && m.sentido==='entrada'); }
+function resPerguntarOS(o, obrigatorio){
+  return new Promise(resolve=>{
+    normalizarResiduos(); resSyncOS(o);
+    const tipos = DB.resTipos.filter(t=>t.ativo!==false);
+    const ov = document.createElement('div');
+    ov.style.cssText = 'position:fixed;inset:0;background:rgba(10,40,20,.6);z-index:100000;display:flex;align-items:center;justify-content:center;padding:16px;';
+    const linhas = tipos.map(t=>{
+      const auto = DB.resMovs.find(m=>m.osId===o.id && m.tipoId===t.id && m.origem==='auto');
+      const extra = DB.resMovs.find(m=>m.osId===o.id && m.tipoId===t.id && m.origem==='os');
+      return `<tr data-t="${esc(t.id)}"><td>${t.ico||'♻️'} ${esc(t.nome)}</td>
+        <td style="text-align:right;">${auto?`<b>${resQ(auto.qtd)}</b> ${esc(t.un)} <span class="hint">(dos materiais)</span>`:'—'}</td>
+        <td style="width:130px;"><input type="number" min="0" step="any" data-extra value="${extra?extra.qtd:''}" placeholder="0" style="width:90px;"> ${esc(t.un)}</td></tr>`;
+    }).join('');
+    const v = viaturaById(o.viaturaId);
+    ov.innerHTML = `<div style="background:#fff;border-radius:14px;max-width:680px;width:100%;max-height:92vh;overflow:auto;padding:20px;border-top:6px solid #2e7d32;">
+      <h2 style="margin:0 0 4px;color:#1b5e20;">♻️ Resíduos da OS ${o.id}${v&&v.matricula?' · '+esc(v.matricula):''}</h2>
+      <p class="hint" style="margin:0 0 10px;">${obrigatorio?'<b>Pergunta obrigatória ao fechar a OS:</b> ':''}esta OS gerou mais resíduos além dos que já foram contados pelos materiais? Indica as quantidades (podes alterar sempre à mão).</p>
+      <table class="mat-table"><thead><tr><th>Resíduo</th><th style="text-align:right;">Já contado</th><th>Acrescentar</th></tr></thead><tbody>${linhas}</tbody></table>
+      <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:14px;">
+        <button class="btn ghost" data-x="cancel">${obrigatorio?'Cancelar (não fechar a OS)':'Fechar'}</button>
+        ${obrigatorio?'<button class="btn ghost" data-x="nao" style="border-color:#2e7d32;color:#2e7d32;">✅ Não gerou mais resíduos</button>':''}
+        <button class="btn orange" data-x="ok" style="background:#2e7d32;border-color:#2e7d32;">💾 Guardar resíduos${obrigatorio?' e fechar':''}</button>
+      </div></div>`;
+    document.body.appendChild(ov);
+    const fim = r=>{ ov.remove(); resolve(r); };
+    const guardar = async (comExtras)=>{
+      if (comExtras){
+        ov.querySelectorAll('tr[data-t]').forEach(tr=>{
+          const tipoId = tr.dataset.t, q = numVal(tr.querySelector('[data-extra]').value);
+          let m = DB.resMovs.find(x=>x.osId===o.id && x.tipoId===tipoId && x.origem==='os');
+          if (q>0){ if (m) m.qtd = q; else DB.resMovs.push({id:uid(), data:todayISO(), tipoId, qtd:q, sentido:'entrada', origem:'os', osId:o.id, obs:'Registado ao fechar a OS'}); }
+          else if (m) DB.resMovs = DB.resMovs.filter(x=>x!==m);
+        });
+      }
+      o.residuosConfirmados = true; o.residuosConfirmadoEm = new Date().toISOString();
+      await saveResMovs(); resAtualizarBadge();
+      const al = resAlertas(); if (al.length) toast('⚠️ Atenção à capacidade: '+al.map(a=>a.t.nome).join(', '), true); else toast('Resíduos registados');
+      fim(true);
+    };
+    ov.querySelector('[data-x="cancel"]').onclick = ()=>fim(false);
+    const bn = ov.querySelector('[data-x="nao"]'); if (bn) bn.onclick = ()=>guardar(false);
+    ov.querySelector('[data-x="ok"]').onclick = ()=>guardar(true);
+  });
+}
+/* ---- formulários simples (entrada manual / recolha / ajuste) ---- */
+function resModalMov(sentido, tipoId, movId){
+  normalizarResiduos();
+  const ed = movId ? DB.resMovs.find(m=>m.id===movId) : null;
+  const rec = sentido==='saida';
+  const tipos = DB.resTipos.filter(t=>t.ativo!==false);
+  openModal(`<h2 style="margin-top:0;color:#1b5e20;">${rec?'🚛 Registar recolha / saída':'➕ Registar resíduo produzido'}</h2>
+    <div class="form-grid">
+      <div class="field"><label>Resíduo</label><select id="rm-tipo">${tipos.map(t=>`<option value="${esc(t.id)}" ${(ed?ed.tipoId:tipoId)===t.id?'selected':''}>${esc(t.nome)} (${esc(t.un)})</option>`).join('')}</select></div>
+      <div class="field"><label>Quantidade</label><input id="rm-qtd" value="${ed?ed.qtd:''}" placeholder="0"></div>
+      <div class="field"><label>Data</label><input type="date" id="rm-data" value="${ed?ed.data:todayISO()}"></div>
+      ${rec?`<div class="field"><label>Operador licenciado</label><input id="rm-oper" value="${esc(ed?ed.operador:resCfg().operador||'')}"></div>
+      <div class="field"><label>Nº guia / e-GAR</label><input id="rm-guia" value="${esc(ed?ed.guia:'')}"></div>`:`<div class="field"><label>OS (opcional)</label><input id="rm-os" value="${ed&&ed.osId?ed.osId:''}" placeholder="nº da OS"></div>`}
+      <div class="field span-2"><label>Observações</label><input id="rm-obs" value="${esc(ed?ed.obs:'')}"></div>
+    </div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;"><button class="btn ghost" onclick="closeModal()">Cancelar</button><button class="btn orange" id="rm-ok" style="background:#2e7d32;border-color:#2e7d32;">Guardar</button></div>`, 560);
+  document.getElementById('rm-ok').onclick = async ()=>{
+    const qtd = numVal(document.getElementById('rm-qtd').value); if (!(qtd>0)){ toast('Indica a quantidade', true); return; }
+    const m = ed || {id:uid(), sentido: rec?'saida':'entrada', origem: rec?'recolha':'manual'};
+    m.tipoId = document.getElementById('rm-tipo').value; m.qtd = qtd; m.data = document.getElementById('rm-data').value || todayISO();
+    m.obs = document.getElementById('rm-obs').value.trim();
+    if (rec){ m.operador = document.getElementById('rm-oper').value.trim(); m.guia = document.getElementById('rm-guia').value.trim(); resCfg().operador = m.operador; await saveResCfg(); }
+    else { const os = document.getElementById('rm-os').value.trim(); m.osId = os ? (isNaN(Number(os))?os:Number(os)) : null; }
+    if (m.origem==='auto') m.editado = true;
+    if (!ed) DB.resMovs.push(m);
+    await saveResMovs(); closeModal(); resAtualizarBadge(); toast('Guardado'); router();
+  };
+}
+/* ---- gráficos (SVG) ---- */
+function resMesesUltimos(n){
+  const r = [], d = new Date(); d.setDate(1);
+  for (let i=n-1;i>=0;i--){ const x = new Date(d.getFullYear(), d.getMonth()-i, 1); r.push({k:x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0'), lbl:x.toLocaleDateString('pt-PT',{month:'short'})}); }
+  return r;
+}
+function resGraficoMensal(tipoId){
+  const t = resTipo(tipoId); if (!t) return '';
+  const meses = resMesesUltimos(12);
+  const ent = {}, sai = {};
+  DB.resMovs.forEach(m=>{ if (m.tipoId!==tipoId) return; const k = String(m.data||'').slice(0,7); const q = Number(m.qtd)||0; if (m.sentido==='saida') sai[k]=(sai[k]||0)+q; else ent[k]=(ent[k]||0)+q; });
+  const max = Math.max(1, ...meses.map(m=>Math.max(ent[m.k]||0, sai[m.k]||0)));
+  const W=640,H=230,pl=40,pb=28,pt=14, bw=(W-pl-10)/12;
+  let g = '';
+  for (let i=0;i<=4;i++){ const y = pt+(H-pt-pb)*(1-i/4); g += `<line x1="${pl}" x2="${W-6}" y1="${y}" y2="${y}" stroke="#c8e6c9"/><text x="${pl-5}" y="${y+4}" font-size="10" text-anchor="end" fill="#4a6b4f">${resQ(max*i/4)}</text>`; }
+  meses.forEach((m,i)=>{
+    const x = pl + i*bw, hE = (H-pt-pb)*(ent[m.k]||0)/max, hS = (H-pt-pb)*(sai[m.k]||0)/max;
+    g += `<rect x="${x+bw*.12}" y="${H-pb-hE}" width="${bw*.36}" height="${hE}" rx="3" fill="${t.cor||'#2e7d32'}"><title>${m.lbl}: produzido ${resQ(ent[m.k]||0)} ${esc(t.un)}</title></rect>`;
+    g += `<rect x="${x+bw*.52}" y="${H-pb-hS}" width="${bw*.36}" height="${hS}" rx="3" fill="#81c784"><title>${m.lbl}: recolhido ${resQ(sai[m.k]||0)} ${esc(t.un)}</title></rect>`;
+    g += `<text x="${x+bw/2}" y="${H-10}" font-size="10" text-anchor="middle" fill="#4a6b4f">${m.lbl}</text>`;
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;max-height:260px;">${g}</svg>
+    <div class="hint" style="text-align:center;"><span style="display:inline-block;width:10px;height:10px;background:${t.cor||'#2e7d32'};border-radius:2px;"></span> produzido &nbsp; <span style="display:inline-block;width:10px;height:10px;background:#81c784;border-radius:2px;"></span> recolhido (${esc(t.un)})</div>`;
+}
+function resArvoresSVG(){
+  const cores = ['#1b5e20','#2e7d32','#388e3c','#43a047','#558b2f','#33691e'];
+  let s = '', x = 10, i = 0;
+  while (x < 1200){
+    const c = cores[i%cores.length], h = 70 + ((i*37)%60), w = 26 + ((i*11)%18);
+    if (i%3===1){ s += `<rect x="${x-3}" y="${150-h*0.35}" width="6" height="${h*0.35}" fill="#5d4037"/><circle cx="${x}" cy="${150-h*0.6}" r="${w*0.9}" fill="${c}"/><circle cx="${x-w*.5}" cy="${150-h*0.45}" r="${w*0.6}" fill="${cores[(i+2)%6]}"/><circle cx="${x+w*.5}" cy="${150-h*0.45}" r="${w*0.6}" fill="${cores[(i+3)%6]}"/>`; }
+    else { s += `<rect x="${x-3}" y="${150-h*0.2}" width="6" height="${h*0.2}" fill="#5d4037"/><polygon points="${x},${150-h} ${x-w},${150-h*0.45} ${x+w},${150-h*0.45}" fill="${c}"/><polygon points="${x},${150-h*0.75} ${x-w*1.25},${150-h*0.2} ${x+w*1.25},${150-h*0.2}" fill="${cores[(i+1)%6]}"/>`; }
+    x += 38 + ((i*23)%30); i++;
+  }
+  return `<svg viewBox="0 0 1200 150" preserveAspectRatio="xMidYMax slice" style="width:100%;height:150px;display:block;"><rect x="0" y="136" width="1200" height="14" fill="#1b5e20"/>${s}</svg>`;
+}
+/* ---- página ---- */
+let _resTab = 'resumo', _resTipoGraf = 'oleo', _resFiltro = {tipo:'', origem:'', de:'', ate:'', q:''}, _resRel = {per:'mes'};
+function resOrigemLbl(m){ return ({auto:'🔧 Automático (materiais)', os:'📋 Ao fechar OS', manual:'✍️ Manual', recolha:'🚛 Recolha', ajuste:'⚖️ Ajuste'})[m.origem] || m.origem; }
+function resOSInfo(osId){
+  if (osId===null || osId===undefined || osId==='') return '';
+  const o = ordemById(osId); if (!o) return '#'+esc(osId);
+  const v = viaturaById(o.viaturaId), c = clienteById(o.clienteId);
+  return `<a href="#os/${o.id}">OS ${o.id}</a><div class="hint" style="margin:0;">${esc(v&&v.matricula||'')}${c?' · '+esc(c.nome):''}</div>`;
+}
+function renderResiduos(view){
+  normalizarResiduos();
+  if (resSyncTodas()) saveResMovs().catch(()=>{});
+  resAtualizarBadge();
+  const tabs = [['resumo','📊 Resumo'],['mov','📒 Movimentos'],['rel','🧾 Relatórios'],['cfg','⚙️ Configuração']];
+  view.innerHTML = `<div class="res-page">
+    <div class="res-hero"><div><div class="eyebrow" style="color:#c8e6c9;">Ambiente</div><h1 style="margin:0;color:#fff;">♻️ Gestão de Resíduos</h1><div style="color:#dcedc8;font-size:13px;margin-top:2px;">Cada litro e cada quilo contam — cuidar do ambiente é cuidar do futuro 🌍🌳</div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn" id="res-b-ent" style="background:#fff;color:#1b5e20;">➕ Resíduo produzido</button><button class="btn" id="res-b-rec" style="background:#a5d6a7;color:#1b5e20;">🚛 Registar recolha</button></div></div>
+    <div class="tabs res-tabs">${tabs.map(([k,l])=>`<button class="tab-btn ${_resTab===k?'active':''}" data-rt="${k}">${l}</button>`).join('')}</div>
+    <div id="res-corpo"></div>
+    <div class="res-arvores">${resArvoresSVG()}</div>
+  </div>`;
+  { const pg = view.querySelector('.res-page'), cs = getComputedStyle(view);
+    view.style.maxWidth = 'none';
+    pg.style.margin = `-${cs.paddingTop} -${cs.paddingRight} -${cs.paddingBottom} -${cs.paddingLeft}`;
+    pg.style.padding = `${cs.paddingTop} ${cs.paddingRight} 0 ${cs.paddingLeft}`;
+    pg.style.minHeight = (view.clientHeight||600)+'px';
+    pg.querySelector('.res-arvores').style.margin = `-40px -${cs.paddingRight} 0 -${cs.paddingLeft}`; }
+  document.getElementById('res-b-ent').onclick = ()=>resModalMov('entrada');
+  document.getElementById('res-b-rec').onclick = ()=>resModalMov('saida');
+  view.querySelectorAll('[data-rt]').forEach(b=>b.onclick = ()=>{ _resTab = b.dataset.rt; renderResiduos(view); });
+  ({resumo:resTabResumo, mov:resTabMov, rel:resTabRel, cfg:resTabCfg})[_resTab](document.getElementById('res-corpo'));
+}
+function resTabResumo(el){
+  const ativos = DB.resTipos.filter(t=>t.ativo!==false);
+  const alertas = resAlertas();
+  const mes = todayISO().slice(0,7);
+  const prodMes = id=>DB.resMovs.filter(m=>m.tipoId===id && m.sentido==='entrada' && String(m.data).startsWith(mes)).reduce((s,m)=>s+(Number(m.qtd)||0),0);
+  const osMes = new Set(DB.resMovs.filter(m=>m.osId!==null && m.osId!==undefined && m.sentido==='entrada' && String(m.data).startsWith(mes)).map(m=>m.osId)).size;
+  const ult = DB.resMovs.filter(m=>m.sentido==='saida').map(m=>m.data).sort().pop();
+  el.innerHTML = `
+    ${alertas.length?`<div class="res-alerta">${alertas.map(a=>`<div>${a.cls==='cheio'?'🚨':'⚠️'} <b>${esc(a.t.nome)}</b>: ${resQ(a.st)} / ${resQ(a.cap)} ${esc(a.t.un)} (${Math.round(a.pct)}%) — ${a.cls==='cheio'?'capacidade máxima atingida, agendar recolha':'perto do limite, agendar recolha'}</div>`).join('')}</div>`:'<div class="res-ok">✅ Todos os resíduos dentro da capacidade.</div>'}
+    <div class="res-kpis">
+      <div class="res-kpi"><div class="n">${resQ(prodMes('oleo'))} L</div><div class="l">Óleo usado produzido este mês</div></div>
+      <div class="res-kpi"><div class="n">${osMes}</div><div class="l">OS com resíduos este mês</div></div>
+      <div class="res-kpi"><div class="n">${alertas.length}</div><div class="l">Resíduos em alerta</div></div>
+      <div class="res-kpi"><div class="n">${ult?fmtDate(ult):'—'}</div><div class="l">Última recolha</div></div>
+    </div>
+    <div class="res-grid">${ativos.map(t=>{ const n = resNivel(t); const w = Math.min(100, Math.max(0,n.pct));
+      const cor = n.cls==='cheio'?'#c62828':(n.cls==='alerta'?'#f9a825':'#2e7d32');
+      return `<div class="res-card"><div style="display:flex;justify-content:space-between;align-items:center;"><b>${t.ico||'♻️'} ${esc(t.nome)}</b><span class="hint" style="margin:0;">LER ${esc(t.ler||'—')}</span></div>
+        <div class="res-n">${resQ(n.st)} <small>${esc(t.un)}</small></div>
+        <div class="res-bar"><div style="width:${w}%;background:${cor};"></div></div>
+        <div class="hint" style="margin:2px 0 8px;">${Math.round(n.pct)}% de ${resQ(n.cap)} ${esc(t.un)} · alerta aos ${t.alertaPct||80}%</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;"><button class="btn small ghost" data-aj="${esc(t.id)}">✏️ Alterar quantidade</button><button class="btn small ghost" data-rc="${esc(t.id)}">🚛 Recolha</button></div></div>`; }).join('')}</div>
+    <div class="res-box"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;"><h3 style="margin:0;">📈 Evolução mensal</h3>
+      <select id="res-sel-graf">${ativos.map(t=>`<option value="${esc(t.id)}" ${_resTipoGraf===t.id?'selected':''}>${esc(t.nome)}</option>`).join('')}</select></div><div id="res-graf">${resGraficoMensal(_resTipoGraf)}</div></div>`;
+  el.querySelector('#res-sel-graf').onchange = e=>{ _resTipoGraf = e.target.value; el.querySelector('#res-graf').innerHTML = resGraficoMensal(_resTipoGraf); };
+  el.querySelectorAll('[data-rc]').forEach(b=>b.onclick = ()=>resModalMov('saida', b.dataset.rc));
+  el.querySelectorAll('[data-aj]').forEach(b=>b.onclick = async ()=>{
+    const t = resTipo(b.dataset.aj), atual = resStock(t.id);
+    const v = prompt('Quantidade atual de "'+t.nome+'" em '+t.un+' (agora: '+resQ(atual)+'):', String(Math.round(atual*100)/100)); if (v===null) return;
+    const novo = numVal(v), delta = Math.round((novo-atual)*100)/100; if (!delta) return;
+    DB.resMovs.push({id:uid(), data:todayISO(), tipoId:t.id, qtd:Math.abs(delta), sentido: delta>0?'entrada':'saida', origem:'ajuste', obs:'Ajuste manual de '+resQ(atual)+' para '+resQ(novo)});
+    await saveResMovs(); resAtualizarBadge(); toast('Quantidade ajustada'); router();
+  });
+}
+function resFiltrarMovs(){
+  const f = _resFiltro, q = semAcentos(f.q);
+  return DB.resMovs.filter(m=>{
+    if (f.tipo && m.tipoId!==f.tipo) return false; if (f.origem && m.origem!==f.origem) return false;
+    if (f.de && String(m.data)<f.de) return false; if (f.ate && String(m.data)>f.ate) return false;
+    if (q){ const o = ordemById(m.osId), v = o?viaturaById(o.viaturaId):null, c = o?clienteById(o.clienteId):null; const hay = semAcentos([m.osId, v&&v.matricula, c&&c.nome, m.obs, m.guia, m.operador].join(' ')); if (!hay.includes(q)) return false; }
+    return true;
+  }).sort((a,b)=>String(b.data).localeCompare(String(a.data)) || String(b.id).localeCompare(String(a.id)));
+}
+function resTabMov(el){
+  const f = _resFiltro, tipos = DB.resTipos;
+  el.innerHTML = `<div class="res-box"><div class="searchbar" style="flex-wrap:wrap;gap:8px;">
+      <select id="rf-tipo"><option value="">Todos os resíduos</option>${tipos.map(t=>`<option value="${esc(t.id)}" ${f.tipo===t.id?'selected':''}>${esc(t.nome)}</option>`).join('')}</select>
+      <select id="rf-orig"><option value="">Todas as origens</option>${['auto','os','manual','recolha','ajuste'].map(k=>`<option value="${k}" ${f.origem===k?'selected':''}>${resOrigemLbl({origem:k})}</option>`).join('')}</select>
+      <input type="date" id="rf-de" value="${f.de}"> <input type="date" id="rf-ate" value="${f.ate}">
+      <input id="rf-q" placeholder="OS, matrícula, cliente..." value="${esc(f.q)}"></div>
+    <div style="overflow-x:auto;"><table><thead><tr><th>Data</th><th>Resíduo</th><th>Qtd</th><th>Tipo</th><th>Origem</th><th>OS / Viatura</th><th>Notas</th><th></th></tr></thead><tbody id="rf-body"></tbody></table></div></div>`;
+  const pint = ()=>{
+    const lst = resFiltrarMovs();
+    el.querySelector('#rf-body').innerHTML = lst.length ? lst.map(m=>{ const t = resTipo(m.tipoId)||{nome:m.tipoId,un:''}; return `<tr data-m="${esc(m.id)}">
+      <td>${fmtDate(m.data)}</td><td>${t.ico||''} ${esc(t.nome)}</td>
+      <td style="white-space:nowrap;"><input data-q value="${esc(m.qtd)}" style="width:80px;"> ${esc(t.un)}${m.editado?' <span title="Quantidade alterada à mão">✏️</span>':''}</td>
+      <td>${m.sentido==='saida'?'<span class="pill pendente">Saída</span>':'<span class="pill concluido">Entrada</span>'}</td>
+      <td>${resOrigemLbl(m)}</td><td>${resOSInfo(m.osId)}</td>
+      <td>${esc([m.obs, m.operador, m.guia?('guia '+m.guia):''].filter(Boolean).join(' · '))}</td>
+      <td style="white-space:nowrap;"><button class="btn small ghost" data-ed>✏️</button> <button class="btn small danger" data-del>&times;</button></td></tr>`; }).join('') : '<tr><td colspan="8" style="text-align:center;color:#888;">Sem movimentos</td></tr>';
+    el.querySelectorAll('#rf-body tr[data-m]').forEach(tr=>{
+      const m = DB.resMovs.find(x=>String(x.id)===tr.dataset.m);
+      tr.querySelector('[data-q]').onchange = async e=>{ m.qtd = numVal(e.target.value); if (m.origem==='auto') m.editado = true; await saveResMovs(); resAtualizarBadge(); toast('Quantidade alterada'); pint(); };
+      tr.querySelector('[data-ed]').onclick = ()=>resModalMov(m.sentido, m.tipoId, m.id);
+      tr.querySelector('[data-del]').onclick = async ()=>{
+        if (!confirm('Apagar este movimento?'+(m.origem==='auto'?'\n(É automático: se os materiais da OS continuarem lá, volta a aparecer — apaga a linha na OS ou altera a quantidade.)':''))) return;
+        if (m.origem==='auto'){ m.qtd = 0; m.editado = true; } else DB.resMovs = DB.resMovs.filter(x=>x!==m);
+        await saveResMovs(); resAtualizarBadge(); pint();
+      };
+    });
+  };
+  const liga = (id,k)=>el.querySelector(id).addEventListener(k==='q'?'input':'change', e=>{ _resFiltro[k] = e.target.value; pint(); });
+  liga('#rf-tipo','tipo'); liga('#rf-orig','origem'); liga('#rf-de','de'); liga('#rf-ate','ate'); liga('#rf-q','q');
+  pint();
+}
+function resPeriodo(){
+  const h = new Date(), y = h.getFullYear(), m = h.getMonth();
+  const iso = d=>d.toISOString().slice(0,10);
+  const p = _resRel.per;
+  if (p==='mes') return {de:iso(new Date(y,m,1)), ate:iso(new Date(y,m+1,0)), lbl:h.toLocaleDateString('pt-PT',{month:'long',year:'numeric'})};
+  if (p==='mesant') return {de:iso(new Date(y,m-1,1)), ate:iso(new Date(y,m,0)), lbl:new Date(y,m-1,1).toLocaleDateString('pt-PT',{month:'long',year:'numeric'})};
+  if (p==='ano') return {de:y+'-01-01', ate:y+'-12-31', lbl:String(y)};
+  if (p==='anoant') return {de:(y-1)+'-01-01', ate:(y-1)+'-12-31', lbl:String(y-1)};
+  return {de:_resRel.de||'0000-01-01', ate:_resRel.ate||'9999-12-31', lbl:(_resRel.de?fmtDate(_resRel.de):'início')+' a '+(_resRel.ate?fmtDate(_resRel.ate):'hoje')};
+}
+function resDadosRelatorio(){
+  const P = resPeriodo(), movs = DB.resMovs.filter(m=>String(m.data)>=P.de && String(m.data)<=P.ate);
+  const porTipo = DB.resTipos.map(t=>{
+    const ms = movs.filter(m=>m.tipoId===t.id);
+    const prod = ms.filter(m=>m.sentido==='entrada').reduce((s,m)=>s+(Number(m.qtd)||0),0);
+    const rec = ms.filter(m=>m.sentido==='saida').reduce((s,m)=>s+(Number(m.qtd)||0),0);
+    const nOS = new Set(ms.filter(m=>m.sentido==='entrada' && m.osId!==null && m.osId!==undefined && m.osId!=='').map(m=>m.osId)).size;
+    return {t, prod, rec, nOS, stock:resStock(t.id)};
+  }).filter(x=>x.prod||x.rec);
+  const osMap = {};
+  movs.filter(m=>m.sentido==='entrada' && m.osId!==null && m.osId!==undefined && m.osId!=='').forEach(m=>{ (osMap[m.osId] = osMap[m.osId]||{}); osMap[m.osId][m.tipoId] = (osMap[m.osId][m.tipoId]||0) + (Number(m.qtd)||0); });
+  return {P, movs, porTipo, osMap};
+}
+function resHtmlRelatorio(d){
+  const linhasOS = Object.entries(d.osMap).sort((a,b)=>Number(a[0])-Number(b[0])).map(([osId,tp])=>{
+    const o = ordemById(osId), v = o?viaturaById(o.viaturaId):null, c = o?clienteById(o.clienteId):null;
+    return `<tr><td>${esc(osId)}</td><td>${esc(v&&v.matricula||'')}</td><td>${esc(c&&c.nome||'')}</td><td>${Object.entries(tp).map(([k,q])=>{ const t = resTipo(k)||{nome:k,un:''}; return esc(t.nome)+': '+resQ(q)+' '+esc(t.un); }).join(' · ')}</td></tr>`;
+  }).join('') || '<tr><td colspan="4" style="text-align:center;color:#888;">Sem OS com resíduos no período</td></tr>';
+  const rec = d.movs.filter(m=>m.sentido==='saida').sort((a,b)=>String(a.data).localeCompare(String(b.data)));
+  return `<table class="doc-table"><thead><tr><th>Resíduo</th><th>Cód. LER</th><th>Produzido</th><th>Recolhido</th><th>Em armazém (hoje)</th><th>Nº OS</th></tr></thead><tbody>
+    ${d.porTipo.map(x=>`<tr><td>${esc(x.t.nome)}</td><td>${esc(x.t.ler||'')}</td><td>${resQ(x.prod)} ${esc(x.t.un)}</td><td>${resQ(x.rec)} ${esc(x.t.un)}</td><td>${resQ(x.stock)} ${esc(x.t.un)}</td><td>${x.nOS}</td></tr>`).join('') || '<tr><td colspan="6" style="text-align:center;color:#888;">Sem movimentos no período</td></tr>'}</tbody></table>
+    <h3 style="margin:16px 0 6px;">Ordens de serviço que geraram resíduos</h3>
+    <table class="doc-table"><thead><tr><th>OS</th><th>Matrícula</th><th>Cliente</th><th>Resíduos</th></tr></thead><tbody>${linhasOS}</tbody></table>
+    <h3 style="margin:16px 0 6px;">Recolhas / saídas</h3>
+    <table class="doc-table"><thead><tr><th>Data</th><th>Resíduo</th><th>Quantidade</th><th>Operador</th><th>Guia / e-GAR</th></tr></thead><tbody>${rec.map(m=>{ const t = resTipo(m.tipoId)||{nome:m.tipoId,un:''}; return `<tr><td>${fmtDate(m.data)}</td><td>${esc(t.nome)}</td><td>${resQ(m.qtd)} ${esc(t.un)}</td><td>${esc(m.operador||'')}</td><td>${esc(m.guia||'')}</td></tr>`; }).join('') || '<tr><td colspan="5" style="text-align:center;color:#888;">Sem recolhas no período</td></tr>'}</tbody></table>`;
+}
+function resTabRel(el){
+  const d = resDadosRelatorio();
+  el.innerHTML = `<div class="res-box"><div class="searchbar" style="flex-wrap:wrap;gap:8px;">
+    <select id="rr-per">${[['mes','Este mês'],['mesant','Mês anterior'],['ano','Este ano'],['anoant','Ano anterior'],['custom','Período à escolha']].map(([k,l])=>`<option value="${k}" ${_resRel.per===k?'selected':''}>${l}</option>`).join('')}</select>
+    ${_resRel.per==='custom'?`<input type="date" id="rr-de" value="${_resRel.de||''}"><input type="date" id="rr-ate" value="${_resRel.ate||''}">`:''}
+    <button class="btn orange" id="rr-print" style="background:#2e7d32;border-color:#2e7d32;">🖨️ Imprimir relatório</button><button class="btn ghost" id="rr-csv">⬇️ Excel (CSV)</button></div>
+    <h3 style="margin-top:0;">Resíduos — ${esc(d.P.lbl)}</h3>${resHtmlRelatorio(d)}</div>
+    <div class="res-box"><h3 style="margin-top:0;">📈 Gráfico por resíduo</h3><select id="rr-graf">${DB.resTipos.map(t=>`<option value="${esc(t.id)}" ${_resTipoGraf===t.id?'selected':''}>${esc(t.nome)}</option>`).join('')}</select><div id="rr-grafbox">${resGraficoMensal(_resTipoGraf)}</div></div>`;
+  el.querySelector('#rr-per').onchange = e=>{ _resRel.per = e.target.value; resTabRel(el); };
+  ['de','ate'].forEach(k=>{ const i = el.querySelector('#rr-'+k); if (i) i.onchange = e=>{ _resRel[k] = e.target.value; resTabRel(el); }; });
+  el.querySelector('#rr-graf').onchange = e=>{ _resTipoGraf = e.target.value; el.querySelector('#rr-grafbox').innerHTML = resGraficoMensal(_resTipoGraf); };
+  el.querySelector('#rr-print').onclick = ()=>{
+    imprimir(`<style>@page{size:A4;margin:12mm;} .doc-table{font-size:10.5px!important;} .doc-table th{font-size:9.5px!important;padding:4px 6px!important;} .doc-table td{padding:4px 6px!important;}</style><div class="doc" style="font-size:12px;">${docHead('Relatório de Resíduos','DPOWER — Gestão de resíduos de oficina', '', '')}<h2 class="doc-section">Período: ${esc(d.P.lbl)}</h2>${resHtmlRelatorio(d)}
+      <div class="doc-foot">DPOWER — Automotive Engineering · Gerado a ${fmtDate(new Date().toISOString())} · Códigos LER indicativos: confirmar com o operador licenciado.</div></div>`);
+  };
+  el.querySelector('#rr-csv').onclick = ()=>{
+    const q = s=>'"'+String(s==null?'':s).replace(/"/g,'""')+'"';
+    const L = [['Data','Resíduo','Quantidade','Unidade','Sentido','Origem','OS','Matrícula','Cliente','Operador','Guia','Notas'].map(q).join(';')];
+    d.movs.slice().sort((a,b)=>String(a.data).localeCompare(String(b.data))).forEach(m=>{ const t = resTipo(m.tipoId)||{nome:m.tipoId,un:''}, o = ordemById(m.osId), v = o?viaturaById(o.viaturaId):null, c = o?clienteById(o.clienteId):null;
+      L.push([m.data,t.nome,String(m.qtd).replace('.',','),t.un,m.sentido,m.origem,m.osId||'',v&&v.matricula||'',c&&c.nome||'',m.operador||'',m.guia||'',m.obs||''].map(q).join(';')); });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff'+L.join('\n')],{type:'text/csv'})); a.download = 'residuos-'+d.P.de+'_'+d.P.ate+'.csv'; a.click();
+  };
+}
+function resTabCfg(el){
+  const cfg = resCfg();
+  el.innerHTML = `<div class="res-box"><h3 style="margin-top:0;">⚙️ Tipos de resíduo e capacidades</h3>
+    <p class="hint">A capacidade máxima e o alerta podem ser alterados quando quiseres. O alerta avisa quando o armazém chega a essa percentagem; a 100% aparece a vermelho.</p>
+    <div style="overflow-x:auto;"><table class="mat-table"><thead><tr><th></th><th>Nome</th><th>Unidade</th><th>Capacidade máx.</th><th>Alerta %</th><th>Cód. LER</th><th>Ativo</th><th></th></tr></thead><tbody id="rc-body"></tbody></table></div>
+    <button class="btn ghost small" id="rc-add" style="margin-top:10px;">+ Novo tipo de resíduo</button>
+    <hr style="margin:18px 0;border:none;border-top:1px solid #c8e6c9;">
+    <div class="form-grid"><div class="field"><label>Contar resíduos automáticos das OS a partir de</label><input type="date" id="rc-inicio" value="${esc(cfg.inicio)}"></div>
+    <div class="field"><label>Operador de recolha por omissão</label><input id="rc-oper" value="${esc(cfg.operador||'')}"></div></div>
+    <p class="hint">Só as OS recebidas a partir desta data contam automaticamente (as mais antigas ficam de fora, para não inflacionar o armazém).</p></div>`;
+  const pint = ()=>{
+    el.querySelector('#rc-body').innerHTML = DB.resTipos.map((t,i)=>`<tr data-i="${i}"><td style="width:46px;"><input data-f="ico" value="${esc(t.ico||'♻️')}" style="width:40px;text-align:center;"></td>
+      <td><input data-f="nome" value="${esc(t.nome)}"></td><td style="width:70px;"><input data-f="un" value="${esc(t.un)}"></td>
+      <td style="width:110px;"><input data-f="cap" value="${esc(t.cap)}"></td><td style="width:80px;"><input data-f="alertaPct" value="${esc(t.alertaPct||80)}"></td>
+      <td style="width:110px;"><input data-f="ler" value="${esc(t.ler||'')}"></td><td style="width:50px;text-align:center;"><input type="checkbox" data-f="ativo" ${t.ativo!==false?'checked':''}></td>
+      <td><button class="btn small danger" data-del>&times;</button></td></tr>`).join('');
+    el.querySelectorAll('#rc-body tr').forEach(tr=>{
+      const t = DB.resTipos[Number(tr.dataset.i)];
+      tr.querySelectorAll('[data-f]').forEach(inp=>inp.onchange = async e=>{ const f = inp.dataset.f; t[f] = f==='ativo' ? inp.checked : (['cap','alertaPct'].includes(f)? numVal(inp.value) : inp.value.trim()); await saveResTipos(); resAtualizarBadge(); toast('Guardado'); });
+      tr.querySelector('[data-del]').onclick = async ()=>{
+        if (DB.resMovs.some(m=>m.tipoId===t.id)){ toast('Este tipo já tem movimentos — desativa-o em vez de apagar', true); return; }
+        if (!confirm('Apagar o tipo "'+t.nome+'"?')) return; DB.resTipos = DB.resTipos.filter(x=>x!==t); await saveResTipos(); pint();
+      };
+    });
+  };
+  pint();
+  el.querySelector('#rc-add').onclick = async ()=>{ DB.resTipos.push({id:'t'+uid(), nome:'Novo resíduo', un:'un', cap:100, alertaPct:80, ler:'', cor:'#2e7d32', ico:'♻️', ativo:true}); await saveResTipos(); pint(); };
+  el.querySelector('#rc-inicio').onchange = async e=>{ cfg.inicio = e.target.value || todayISO(); await saveResCfg(); resSyncTodas(); await saveResMovs(); toast('Guardado'); };
+  el.querySelector('#rc-oper').onchange = async e=>{ cfg.operador = e.target.value.trim(); await saveResCfg(); toast('Guardado'); };
+}
+
 function setActiveNav(route){
   document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('active', a.dataset.route===route));
 }
@@ -1658,7 +2096,9 @@ function router(){
   }
 
   setActiveNav(route);
+  try{ resAtualizarBadge(); }catch(e){}
   const view = document.getElementById('view');
+  view.style.maxWidth = '';
   view.scrollTop = 0;
   if (route === 'dashboard') return renderDashboard(view);
   if (route === 'clientes') return renderClientes(view);
@@ -1674,6 +2114,7 @@ function router(){
   if (route === 'financas') return renderGestaoFinanceira(view);
   if (route === 'cortesia') return renderCortesia(view);
   if (route === 'despesas') return renderDespesasPagina(view);
+  if (route === 'residuos') return renderResiduos(view);
   if (route === 'obras') return renderObras(view);
   if (route === 'obra' && param) return renderObraDetail(view, param);
   if (route === 'obras-gestao') return renderGestaoObras(view);
@@ -3013,6 +3454,7 @@ async function renderOSDetail(view, id){
         <button class="btn ghost small" id="btn-print-obra">🖨️ Folha de Obra</button>
         <button class="btn ghost small" id="btn-print-entrega">🖨️ Folha de Entrega</button>
         <button class="btn ghost small" id="btn-email-os">✉️ Email</button>
+        <button class="btn ghost small" id="btn-res-os" style="border-color:#2e7d32;color:#2e7d32;">♻️ Resíduos</button>
         <button class="btn ghost small" id="btn-wa-aval">⭐ Pedir avaliação Google</button>
         <button class="btn orange small" id="btn-print-tudo">🖨️ Imprimir Tudo (A5)</button>
         ${(!currentUser || currentUser.isAdmin) ? '<button class="btn danger small" id="btn-del-os">🗑️ Eliminar OS</button>' : ''}
@@ -3219,7 +3661,12 @@ async function renderOSDetail(view, id){
       fc.addEventListener('click', ()=>{ const tb = document.querySelector('[data-tab="fotos"]'); if (tb) tb.click(); }); }
     else if (fc && !o.fotos.length){ carregarLogosMarcas().then(()=>{ if (fc.isConnected) fc.innerHTML = carroMarcaHTML(v&&v.marca, o.tipo); }); } }
   document.getElementById('det-estado').addEventListener('change', async (e)=>{
-    o.estado = e.target.value;
+    const estadoAnterior = o.estado, novoEstado = e.target.value;
+    if (['Concluído','Entregue'].includes(novoEstado) && !o.residuosConfirmados){
+      const ok = await resPerguntarOS(o, true);
+      if (!ok){ e.target.value = estadoAnterior; toast('A OS não foi fechada: falta responder aos resíduos', true); return; }
+    }
+    o.estado = novoEstado;
     await saveOrdens();
     document.getElementById('det-estado').className = 'pill ' + estadoClass(o.estado);
     toast('Estado atualizado');
@@ -3235,6 +3682,7 @@ async function renderOSDetail(view, id){
   const antesDeImprimir = async f=>{ if (sincronizarTextosOS()){ try{ await saveOrdens(); }catch(e){} } return f(); };
   document.getElementById('btn-print-obra').addEventListener('click', ()=> antesDeImprimir(()=>imprimirFolhaDeObra(o)));
   document.getElementById('btn-print-entrega').addEventListener('click', ()=> antesDeImprimir(()=>imprimirFolhaDeEntrega(o)));
+  { const br = document.getElementById('btn-res-os'); if (br) br.addEventListener('click', async ()=>{ await resPerguntarOS(o, false); }); }
   document.getElementById('btn-email-os').addEventListener('click', ()=> antesDeImprimir(()=>modalEmailOS(o)));
   document.getElementById('btn-print-tudo').addEventListener('click', ()=> antesDeImprimir(()=>imprimirTudoA5(o)));
   const btnDelOs = document.getElementById('btn-del-os');
