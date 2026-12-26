@@ -639,7 +639,7 @@ legend{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:1.
     <div class="brand">
       <img id="brand-logo" class="brand-logo" alt="DPOWER">
       <div class="sub">Gestão de Oficina</div>
-      <div class="sub" id="versao-app" style="opacity:.6;font-size:10px;margin-top:2px;">versão 26/12 12:40</div>
+      <div class="sub" id="versao-app" style="opacity:.6;font-size:10px;margin-top:2px;">versão 26/12 13:10</div>
     </div>
     <nav id="nav">
       <a href="#nova-os" class="primary-btn">+ Nova Ordem de Serviço</a>
@@ -8654,6 +8654,26 @@ function fotosPickerInit(idBase, lista){
   });
 }
 
+/* ---------- fotos da própria viatura de cortesia (ficha/cadastro, não do empréstimo) ---------- */
+async function frotaFotosDir(frotaId, create){
+  const fotos = await getFotosDir();
+  return fotos.getDirectoryHandle('CORTESIA_FROTA_' + frotaId, {create: !!create});
+}
+async function guardarFotosFrotaCortesia(frotaId, pend){
+  const dir = await frotaFotosDir(frotaId, true), out = [];
+  for (const p of pend){
+    const safe = Date.now() + '_' + Math.random().toString(36).slice(2,6) + '_' + p.file.name.replace(/[^a-zA-Z0-9_.-]/g,'_');
+    const fh = await dir.getFileHandle(safe, {create:true});
+    const w = await fh.createWritable(); await w.write(p.file); await w.close();
+    out.push(safe);
+  }
+  return out;
+}
+async function urlFotoFrotaCortesia(frotaId, filename){
+  try{ const dir = await frotaFotosDir(frotaId,false); const fh = await dir.getFileHandle(filename); return URL.createObjectURL(await fh.getFile()); }
+  catch(e){ return null; }
+}
+
 async function renderCortesia(view){
   const ativos = DB.emprestimosCortesia.filter(e=>e.estado==='Em uso').length;
   view.innerHTML = `
@@ -8694,8 +8714,12 @@ async function renderCortesia(view){
   view.querySelectorAll('[data-emp]').forEach(r=>r.addEventListener('click', ()=>abrirDetalheEmprestimo(r.dataset.emp)));
 }
 
-function abrirModalFrota(id){
+async function abrirModalFrota(id){
   const f = id ? frotaById(id) : null;
+  const fotosExistentes = (f && f.fotos) ? f.fotos.slice() : [];
+  const fotosRemover = [];
+  const fotosNovas = [];
+  const historico = f ? DB.emprestimosCortesia.filter(e=>e.viaturaId===f.id).sort((a,b)=>((b.entrega.data||'')+(b.entrega.hora||'')).localeCompare((a.entrega.data||'')+(a.entrega.hora||''))) : [];
   openModal(`<button class="modal-close" id="fr-close">&times;</button>
     <h3>${f?'Editar':'Nova'} viatura de cortesia</h3>
     <div class="form-grid cols-2">
@@ -8706,10 +8730,37 @@ function abrirModalFrota(id){
       <div class="field"><label>Combustível</label><select id="fr-comb">${COMBUSTIVEIS_CORTESIA.map(c=>`<option ${f?.combustivel===c?'selected':''}>${c}</option>`).join('')}</select></div>
       <div class="field"><label>Via Verde</label><select id="fr-vv"><option ${f?.viaVerde!=='Sim'?'selected':''}>Não</option><option ${f?.viaVerde==='Sim'?'selected':''}>Sim</option></select></div>
       <div class="field span-2" id="fr-vvn-w" style="display:${f?.viaVerde==='Sim'?'':'none'};"><label>Nº Via Verde</label><input id="fr-vvn" value="${esc(f?.numViaVerde)}"></div>
+      <div class="field span-2"><label>Fotos da viatura</label>
+        <div class="photo-grid" id="fr-fotos-existentes"></div>
+        ${fotosPickerHTML('fr-fotos')}
+      </div>
     </div>
-    <div class="form-actions"><button class="btn orange" id="fr-ok">Guardar</button>${f?'<button class="btn danger" id="fr-del">Eliminar</button>':''}<button class="btn ghost" id="fr-cancel">Cancelar</button></div>`, 620);
+    ${historico.length ? `<h4 class="sub-h">📋 Histórico de empréstimos (${historico.length})</h4>
+    <table><thead><tr><th>Condutor</th><th>Entrega</th><th>Receção</th><th>Estado</th><th></th></tr></thead>
+    <tbody>${historico.map(e=>{
+      const r = e.rececao;
+      return `<tr><td>${esc(e.condutor.nome)}</td><td>${fmtDate(e.entrega.data)} ${esc(e.entrega.hora||'')}</td><td>${r?`${fmtDate(r.data)} ${esc(r.hora||'')}`:'—'}</td>
+      <td>${e.estado==='Em uso'?'<span class="pill curso">Em uso</span>':'<span class="pill concluido">Devolvida</span>'}</td>
+      <td style="white-space:nowrap;"><button class="btn ghost small" data-hist-emp="${e.id}">Abrir</button></td></tr>`;
+    }).join('')}</tbody></table>` : (f ? '<p class="hint">Ainda sem empréstimos registados para esta viatura.</p>' : '')}
+    <div class="form-actions"><button class="btn orange" id="fr-ok">Guardar</button>${f?'<button class="btn danger" id="fr-del">Eliminar</button>':''}<button class="btn ghost" id="fr-cancel">Cancelar</button></div>`, 680);
   document.getElementById('fr-close').onclick = document.getElementById('fr-cancel').onclick = closeModal;
   document.getElementById('fr-vv').addEventListener('change', e=>{ document.getElementById('fr-vvn-w').style.display = e.target.value==='Sim'?'':'none'; });
+  fotosPickerInit('fr-fotos', fotosNovas);
+  const desenharFotosExistentes = async ()=>{
+    const grid = document.getElementById('fr-fotos-existentes'); if (!grid) return;
+    grid.innerHTML = '';
+    for (const fn of fotosExistentes){
+      if (fotosRemover.includes(fn)) continue;
+      const url = f ? await urlFotoFrotaCortesia(f.id, fn) : null; if (!url) continue;
+      const div = document.createElement('div'); div.className = 'photo-item';
+      div.innerHTML = `<img src="${url}"><button class="del" data-fn="${esc(fn)}">&times;</button>`;
+      div.querySelector('.del').addEventListener('click', ()=>{ fotosRemover.push(fn); desenharFotosExistentes(); });
+      grid.appendChild(div);
+    }
+  };
+  desenharFotosExistentes();
+  document.querySelectorAll('[data-hist-emp]').forEach(b=>b.addEventListener('click', ()=>{ closeModal(); abrirDetalheEmprestimo(b.dataset.histEmp); }));
   document.getElementById('fr-ok').onclick = async ()=>{
     const d = {marca: document.getElementById('fr-marca').value.trim(), modelo: document.getElementById('fr-modelo').value.trim(),
       vin: document.getElementById('fr-vin').value.trim().toUpperCase(), matricula: document.getElementById('fr-mat').value.trim().toUpperCase(),
@@ -8717,8 +8768,13 @@ function abrirModalFrota(id){
       numViaVerde: document.getElementById('fr-vv').value==='Sim' ? document.getElementById('fr-vvn').value.trim() : ''};
     if (!d.marca || !d.matricula){ toast('Indica a marca e a matrícula', true); return; }
     if (d.viaVerde==='Sim' && !d.numViaVerde){ toast('Indica o nº da Via Verde', true); return; }
-    if (f) Object.assign(f, d); else DB.frotaCortesia.push(Object.assign({id: uid()}, d));
-    try{ await saveCortesia(); closeModal(); toast('Viatura guardada'); router(); }catch(e){ toast('Erro ao guardar: '+e.message, true); }
+    const alvo = f || Object.assign({id: uid(), fotos: []}, d);
+    if (f) Object.assign(alvo, d); else DB.frotaCortesia.push(alvo);
+    try{
+      if (fotosNovas.length) alvo.fotos = (alvo.fotos||[]).concat(await guardarFotosFrotaCortesia(alvo.id, fotosNovas));
+      if (fotosRemover.length) alvo.fotos = (alvo.fotos||[]).filter(fn=>!fotosRemover.includes(fn));
+      await saveCortesia(); closeModal(); toast('Viatura guardada'); router();
+    }catch(e){ toast('Erro ao guardar: '+e.message, true); }
   };
   const del = document.getElementById('fr-del');
   if (del) del.onclick = async ()=>{
@@ -8812,12 +8868,14 @@ async function abrirDetalheEmprestimo(id){
     <div class="form-actions" style="flex-wrap:wrap;">
       ${e.estado==='Em uso'?'<button class="btn orange" id="dt-rec">Registar receção</button>':''}
       <button class="btn" id="dt-print">🖨️ Imprimir termo</button>
+      <button class="btn" id="dt-edit">✏️ Editar folha</button>
       <button class="btn danger" id="dt-del">Eliminar</button>
       <button class="btn ghost" id="dt-fechar">Fechar</button>
     </div>`, 720);
   document.getElementById('dt-close').onclick = document.getElementById('dt-fechar').onclick = closeModal;
   const rec = document.getElementById('dt-rec'); if (rec) rec.onclick = ()=>abrirModalRececao(e.id);
   document.getElementById('dt-print').onclick = ()=>imprimirTermoCortesia(e.id);
+  document.getElementById('dt-edit').onclick = ()=>abrirModalEditarEmprestimo(e.id);
   document.getElementById('dt-del').onclick = async ()=>{
     if (!confirm('Eliminar este empréstimo (as fotos ficam na pasta)?')) return;
     DB.emprestimosCortesia = DB.emprestimosCortesia.filter(x=>x.id!==e.id); await saveCortesia(); closeModal(); router();
@@ -8865,6 +8923,58 @@ function abrirModalRececao(id){
       e.estado = 'Devolvida'; await saveCortesia();
       closeModal(); toast('Receção registada'); router();
     }catch(err){ toast('Erro ao guardar: '+err.message, true); }
+  };
+}
+
+function abrirModalEditarEmprestimo(id){
+  const e = emprestimoById(id); if (!e) return;
+  const f = frotaById(e.viaturaId); const r = e.rececao;
+  openModal(`<button class="modal-close" id="ee-close">&times;</button>
+    <h3>✏️ Editar folha de empréstimo — ${esc(nomeFrota(f))}</h3>
+    <p class="hint" style="margin-top:0;">Corrige aqui dados preenchidos por engano. Não altera as fotos já guardadas.</p>
+    <h4 class="sub-h">Condutor</h4>
+    <div class="form-grid cols-2">
+      <div class="field span-2"><label>Nome completo</label><input id="ee-nome" value="${esc(e.condutor.nome)}"></div>
+      <div class="field"><label>Cartão de Cidadão</label><input id="ee-cc" value="${esc(e.condutor.cc)}"></div>
+      <div class="field"><label>NIF</label><input id="ee-nif" value="${esc(e.condutor.nif)}"></div>
+      <div class="field"><label>Carta de condução</label><input id="ee-carta" value="${esc(e.condutor.cartaConducao)}"></div>
+      <div class="field"><label>Contacto</label><input id="ee-contacto" value="${esc(e.condutor.contacto)}"></div>
+    </div>
+    <h4 class="sub-h">Entrega</h4>
+    <div class="form-grid cols-2">
+      <div class="field"><label>Data de entrega</label><input type="date" id="ee-edata" value="${esc(e.entrega.data)}"></div>
+      <div class="field"><label>Hora</label><input type="time" id="ee-ehora" value="${esc(e.entrega.hora)}"></div>
+      <div class="field"><label>Km na entrega</label><input type="number" min="0" id="ee-ekm" value="${esc(e.entrega.km)}"></div>
+      <div class="field"><label>Nível de combustível</label><select id="ee-enivel">${NIVEIS_COMB.map(n=>`<option ${e.entrega.nivel===n?'selected':''}>${n}</option>`).join('')}</select></div>
+      <div class="field span-2"><label>Observações / estado da viatura</label><input id="ee-eobs" value="${esc(e.entrega.obs)}"></div>
+    </div>
+    ${r ? `<h4 class="sub-h">Receção</h4>
+    <div class="form-grid cols-2">
+      <div class="field"><label>Data de receção</label><input type="date" id="ee-rdata" value="${esc(r.data)}"></div>
+      <div class="field"><label>Hora</label><input type="time" id="ee-rhora" value="${esc(r.hora)}"></div>
+      <div class="field"><label>Km na receção</label><input type="number" min="0" id="ee-rkm" value="${esc(r.km)}"></div>
+      <div class="field"><label>Nível de combustível</label><select id="ee-rnivel">${NIVEIS_COMB.map(n=>`<option ${r.nivel===n?'selected':''}>${n}</option>`).join('')}</select></div>
+      <div class="field"><label>Utilizou a Via Verde?</label><select id="ee-rvv"><option ${r.viaVerde!=='Sim'?'selected':''}>Não</option><option ${r.viaVerde==='Sim'?'selected':''}>Sim</option></select></div>
+      <div class="field"><label>Valor Via Verde (€, opcional)</label><input type="number" step="0.01" min="0" id="ee-rvvv" value="${esc(r.valorViaVerde)}"></div>
+      <div class="field span-2"><label>Observações / estado da viatura</label><input id="ee-robs" value="${esc(r.obs)}"></div>
+    </div>` : ''}
+    <div class="form-actions"><button class="btn orange" id="ee-ok">Guardar alterações</button><button class="btn ghost" id="ee-cancel">Cancelar</button></div>`, 700);
+  document.getElementById('ee-close').onclick = document.getElementById('ee-cancel').onclick = closeModal;
+  document.getElementById('ee-ok').onclick = async ()=>{
+    const g = i => document.getElementById(i).value.trim();
+    if (!g('ee-nome')){ toast('Indica o nome completo do condutor', true); return; }
+    if (!g('ee-edata') || !g('ee-ehora')){ toast('Indica a data e a hora de entrega', true); return; }
+    if (g('ee-ekm')===''){ toast('Indica os km na entrega', true); return; }
+    e.condutor = {nome: g('ee-nome'), cc: g('ee-cc'), nif: g('ee-nif'), cartaConducao: g('ee-carta'), contacto: g('ee-contacto')};
+    e.entrega = Object.assign({}, e.entrega, {data: g('ee-edata'), hora: g('ee-ehora'), km: numVal(g('ee-ekm')), nivel: g('ee-enivel'), obs: g('ee-eobs')});
+    if (r){
+      if (!g('ee-rdata') || !g('ee-rhora')){ toast('Indica a data e a hora de receção', true); return; }
+      if (g('ee-rkm')===''){ toast('Indica os km na receção', true); return; }
+      e.rececao = Object.assign({}, e.rececao, {data: g('ee-rdata'), hora: g('ee-rhora'), km: numVal(g('ee-rkm')), nivel: g('ee-rnivel'), obs: g('ee-robs'),
+        viaVerde: g('ee-rvv'), valorViaVerde: g('ee-rvv')==='Sim' ? g('ee-rvvv') : ''});
+    }
+    try{ await saveCortesia(); closeModal(); toast('Folha de empréstimo atualizada'); router(); }
+    catch(err){ toast('Erro ao guardar: '+err.message, true); }
   };
 }
 
