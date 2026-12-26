@@ -639,7 +639,7 @@ legend{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:1.
     <div class="brand">
       <img id="brand-logo" class="brand-logo" alt="DPOWER">
       <div class="sub">Gestão de Oficina</div>
-      <div class="sub" id="versao-app" style="opacity:.6;font-size:10px;margin-top:2px;">versão 26/12 12:13</div>
+      <div class="sub" id="versao-app" style="opacity:.6;font-size:10px;margin-top:2px;">versão 26/12 12:40</div>
     </div>
     <nav id="nav">
       <a href="#nova-os" class="primary-btn">+ Nova Ordem de Serviço</a>
@@ -710,7 +710,7 @@ if (setupLogoEl) setupLogoEl.src = LOGO_B64;
    ESTADO GLOBAL E ACESSO A FICHEIROS (File System Access API)
    ========================================================= */
 let dirHandle = null;
-let DB = { clientes: [], viaturas: [], ordens: [], materiais: [], despesas: [], colaboradores: [], orcamentos: [], fornecedorDocs: [], pontos: [], stock: [], consumiveis: [], vendasDiretas: [], frotaCortesia: [], emprestimosCortesia: [], obras: [], contas: [], movBanco: [], epis: [], resTipos: [], resMovs: [], resCfg: [] };
+let DB = { clientes: [], viaturas: [], ordens: [], materiais: [], despesas: [], colaboradores: [], orcamentos: [], fornecedorDocs: [], pontos: [], stock: [], consumiveis: [], vendasDiretas: [], frotaCortesia: [], emprestimosCortesia: [], obras: [], contas: [], movBanco: [], epis: [], resTipos: [], resMovs: [], resCfg: [], configApp: [] };
 
 const IDB_NAME = 'dpower-oficina';
 const IDB_STORE = 'config';
@@ -1078,7 +1078,7 @@ function mostrarOpcaoGoogle(){
 }
 
 /* ---------- versões, fusão de alterações (vários PCs/telemóveis) e atualização automática ---------- */
-const FICHEIRO_PARA_DB = {'clientes.json':'clientes','viaturas.json':'viaturas','ordens.json':'ordens','materiais.json':'materiais','despesas.json':'despesas','colaboradores.json':'colaboradores','orcamentos.json':'orcamentos','fornecedor-docs.json':'fornecedorDocs','folha-ponto.json':'pontos','stock.json':'stock','consumiveis.json':'consumiveis','vendas-diretas.json':'vendasDiretas','frota-cortesia.json':'frotaCortesia','emprestimos-cortesia.json':'emprestimosCortesia','obras.json':'obras','contas-bancarias.json':'contas','movimentos-banco.json':'movBanco','epis.json':'epis','residuos-tipos.json':'resTipos','residuos-movs.json':'resMovs','residuos-config.json':'resCfg'};
+const FICHEIRO_PARA_DB = {'clientes.json':'clientes','viaturas.json':'viaturas','ordens.json':'ordens','materiais.json':'materiais','despesas.json':'despesas','colaboradores.json':'colaboradores','orcamentos.json':'orcamentos','fornecedor-docs.json':'fornecedorDocs','folha-ponto.json':'pontos','stock.json':'stock','consumiveis.json':'consumiveis','vendas-diretas.json':'vendasDiretas','frota-cortesia.json':'frotaCortesia','emprestimos-cortesia.json':'emprestimosCortesia','obras.json':'obras','contas-bancarias.json':'contas','movimentos-banco.json':'movBanco','epis.json':'epis','residuos-tipos.json':'resTipos','residuos-movs.json':'resMovs','residuos-config.json':'resCfg','config-app.json':'configApp'};
 const FILE_BASE = {};   // nome -> {token, map:Map(id->json)}
 function tokenDeFicheiro(f){ return (f.modifiedTime ? Date.parse(f.modifiedTime) : f.lastModified) + ':' + f.size; }
 function mapaDeIds(v){
@@ -1325,7 +1325,9 @@ async function loadDB(){
   DB.resTipos = await readJSON(dados, 'residuos-tipos.json', []);
   DB.resMovs = await readJSON(dados, 'residuos-movs.json', []);
   DB.resCfg = await readJSON(dados, 'residuos-config.json', []);
+  DB.configApp = await readJSON(dados, 'config-app.json', []);
   normalizarResiduos();
+  await normalizarConfigApp();
   // ---- verificações de segurança dos dados ----
   const E = FICHEIROS_ESTADO, chave = ['clientes.json','ordens.json','colaboradores.json'];
   if (chave.every(f=>E[f]==='nao-existe')){
@@ -1760,6 +1762,17 @@ function normalizarResiduos(){
   if (!DB.resCfg.length) DB.resCfg = [{id:'cfg', inicio: todayISO(), operador:''}];
 }
 function resCfg(){ normalizarResiduos(); return DB.resCfg[0]; }
+async function saveConfigApp(){ await writeJSON(await getDadosDir(), 'config-app.json', DB.configApp); }
+async function normalizarConfigApp(){
+  if (!DB.configApp[0]) DB.configApp[0] = { id:'cfg', geminiApiKey:'' };
+  // migração única: chave antiga guardada só neste aparelho (IndexedDB) passa a ser partilhada por todos via Drive
+  if (!DB.configApp[0].geminiApiKey){
+    const antiga = await idbGet('geminiApiKey');
+    if (antiga){ DB.configApp[0].geminiApiKey = antiga.trim(); await saveConfigApp(); }
+  }
+}
+function configAppCfg(){ return DB.configApp[0] || { geminiApiKey:'' }; }
+
 function resTipo(id){ return DB.resTipos.find(t=>t.id===id); }
 function resQ(n){ return (Number(n)||0).toLocaleString('pt-PT',{maximumFractionDigits:2}); }
 function resStock(tipoId){ return DB.resMovs.reduce((s,m)=> m.tipoId!==tipoId ? s : s + (m.sentido==='saida' ? -1 : 1)*(Number(m.qtd)||0), 0); }
@@ -5671,10 +5684,10 @@ async function guardarFotoFornecedorDoc(docId, file){
    RECONHECIMENTO DE FATURAS POR IA (via API Google Gemini, online, plano gratuito)
    ========================================================= */
 async function obterChaveAPI(){
-  let key = await idbGet('geminiApiKey');
+  let key = configAppCfg().geminiApiKey;
   if (!key){
-    key = prompt('Para usar o reconhecimento por IA precisas de uma chave gratuita da API Google Gemini. A chave fica guardada apenas neste computador.\n\nObtém uma chave grátis em aistudio.google.com/app/apikey e cola-a aqui:');
-    if (key) await idbSet('geminiApiKey', key.trim());
+    key = prompt('Para usar o reconhecimento por IA precisas de uma chave gratuita da API Google Gemini. A chave fica guardada no Drive e passa a estar disponível em todos os aparelhos.\n\nObtém uma chave grátis em aistudio.google.com/app/apikey e cola-a aqui:');
+    if (key){ configAppCfg().geminiApiKey = key.trim(); await saveConfigApp(); }
   }
   return key;
 }
