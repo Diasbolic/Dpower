@@ -639,7 +639,7 @@ legend{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:1.
     <div class="brand">
       <img id="brand-logo" class="brand-logo" alt="DPOWER">
       <div class="sub">Gestão de Oficina</div>
-      <div class="sub" id="versao-app" style="opacity:.6;font-size:10px;margin-top:2px;">versão 21/12 00:55</div>
+      <div class="sub" id="versao-app" style="opacity:.6;font-size:10px;margin-top:2px;">versão 26/12 12:13</div>
     </div>
     <nav id="nav">
       <a href="#nova-os" class="primary-btn">+ Nova Ordem de Serviço</a>
@@ -814,18 +814,53 @@ function marcarGravado(filename){
   const nome = NOMES_FICHEIRO[filename] || filename;
   const st = document.getElementById('save-status');
   if (st){ st.className=''; st.textContent = '✅ Último registo guardado às ' + hora + ' (' + nome + ')'; }
-  if (NOMES_FICHEIRO[filename]) mostrarBanner('✅ Guardado em ' + onde + ' às ' + hora + ' — ' + nome);
+  if (_falhasGravar.delete(filename) && !_falhasGravar.size && !NOMES_FICHEIRO[filename]) document.getElementById('save-banner').className = 'save-banner';
+  if (NOMES_FICHEIRO[filename] && !_falhasGravar.size) mostrarBanner('✅ Guardado em ' + onde + ' às ' + hora + ' — ' + nome);
 }
+const _falhasGravar = new Set();   // ficheiros cuja última gravação falhou
 function marcarFalhaGravar(filename, err){
+  _falhasGravar.add(filename); if (err && typeof err==='object') err._avisoMostrado = true;
   const st = document.getElementById('save-status');
   const msg = (err && err.message) ? err.message : String(err);
   if (st){ st.className='erro'; st.textContent = '❌ NÃO ficou guardado ('+(NOMES_FICHEIRO[filename]||filename)+')'; }
   mostrarBanner('❌ NÃO FICOU GUARDADO — ' + msg.slice(0,160) + ' (toca para fechar)', true);
 }
-window.addEventListener('unhandledrejection', ev=>{ const m = String((ev.reason && ev.reason.message) || ev.reason || ''); if (m && !/PASTA_CANCELADA/.test(m)) mostrarBanner('❌ Ocorreu um erro e pode NÃO ter ficado guardado: ' + m.slice(0,140) + ' (toca para fechar)', true); });
-async function writeJSON(dir, filename, data){
-  try{ await writeJSONCore(dir, filename, data); marcarGravado(filename); }
-  catch(e){ marcarFalhaGravar(filename, e); throw e; }
+window.addEventListener('unhandledrejection', ev=>{
+  const e = ev.reason, m = String((e && e.message) || e || '');
+  if (!m || /PASTA_CANCELADA/.test(m) || (e && e._avisoMostrado)) return;   // as falhas de gravação já têm o seu próprio aviso
+  console.error('Erro na página', e);
+  mostrarBanner('⚠️ Erro na página (não é falha do Drive): ' + m.slice(0,140) + ' — confirma a hora do último registo guardado na barra lateral (toca para fechar)', true);
+});
+/* Fila de gravação: um ficheiro de cada vez. Pedidos seguidos ao mesmo ficheiro juntam-se num só (grava sempre o estado mais recente). */
+const _filaGravar = {};   // nome -> {cauda, espera}
+function writeJSON(dir, filename, data){
+  const f = _filaGravar[filename] || (_filaGravar[filename] = {cauda: Promise.resolve(), espera: null});
+  if (f.espera){ f.espera.dir = dir; f.espera.data = data; return f.espera.promessa; }
+  const ped = {dir, data}; f.espera = ped;
+  ped.promessa = f.cauda.then(async ()=>{
+    f.espera = null;
+    try{ await gravarComRepeticao(ped.dir, filename, ped.data); marcarGravado(filename); }
+    catch(e){ marcarFalhaGravar(filename, e); throw e; }
+  });
+  f.cauda = ped.promessa.catch(()=>{});
+  return ped.promessa;
+}
+function erroPassageiro(e){
+  const m = String((e && e.message) || '');
+  if (/está protegido/.test(m)) return false;
+  return /^(InvalidStateError|NoModificationAllowedError|NotReadableError|AbortError|NotFoundError)$/.test((e && e.name) || '')
+    || /state (had|has) changed|Failed to fetch|Sem ligação ao Google Drive|rate ?limit|Google Drive \((404|408|409|412|429|5\d\d)\)/i.test(m);
+}
+async function gravarComRepeticao(dir, filename, data){
+  for (let t = 0; ; t++){
+    try{ return await writeJSONCore(dir, filename, data); }
+    catch(e){
+      if (t >= 3 || !erroPassageiro(e)) throw e;
+      console.warn('Gravação de '+filename+' falhou, a repetir', e);
+      if (dir._c) dir._c.delete('f:'+filename);
+      await _pausa(800*(t+1));
+    }
+  }
 }
 async function writeJSONCore(dir, filename, data){
   if (FICHEIROS_ESTADO[filename] === 'erro')
@@ -855,7 +890,7 @@ async function writeJSONCore(dir, filename, data){
   await w.write(json);
   await w.close();
   FICHEIROS_ESTADO[filename] = 'ok';
-  try{ const m = fh.getMeta ? await fh.getMeta() : await fh.getFile(); registarBase(filename, tokenDeFicheiro(m), data); }catch(e){ delete FILE_BASE[filename]; }
+  try{ const m = fh.getMeta ? await fh.getMeta() : await fh.getFile(); registarBase(filename, tokenDeFicheiro(m), JSON.parse(json)); }catch(e){ delete FILE_BASE[filename]; }
   espelharFicheiro(filename, json).catch(()=>{});
 }
 
@@ -1051,7 +1086,29 @@ function mapaDeIds(v){
   const m = new Map(); v.forEach(x=>{ if (x && x.id!==undefined && x.id!==null) m.set(String(x.id), JSON.stringify(x)); }); return m;
 }
 function registarBase(filename, token, valor){ FILE_BASE[filename] = {token, map: mapaDeIds(valor)}; }
-/* 3 vias: base (o que li) × local (o que tenho) × remoto (o que está agora no Drive). Altera "local" no próprio sítio. */
+/* 3 vias dentro de uma lista (ex.: materiais da OS): fica o que está aqui + o que foi acrescentado lá − o que foi retirado lá */
+function fundirSubLista(local, remoto, base){
+  const conta = l=>{ const m = new Map(); l.forEach(x=>{ const k = JSON.stringify(x); m.set(k,(m.get(k)||0)+1); }); return m; };
+  const L = conta(local), R = conta(remoto), B = conta(base), n = (m,k)=>m.get(k)||0;
+  const tirar = new Map(); B.forEach((q,k)=>{ const d = q - n(R,k); if (d>0) tirar.set(k,d); });
+  const res = local.filter(x=>{ const k = JSON.stringify(x), d = n(tirar,k); if (d>0){ tirar.set(k,d-1); return false; } return true; });
+  R.forEach((q,k)=>{ const jaCa = Math.max(0, n(L,k) - n(B,k)); for (let i = q - n(B,k) - jaCa; i>0; i--) res.push(JSON.parse(k)); });
+  return res;
+}
+/* o mesmo registo mudou aqui e noutro dispositivo: junta campo a campo; no mesmo campo prevalece o daqui */
+function fundirRegisto(l, r, b){
+  const J = JSON.stringify; let mudou = false;
+  for (const k of new Set([...Object.keys(l), ...Object.keys(r), ...Object.keys(b)])){
+    const jl = J(l[k]), jr = J(r[k]), jb = J(b[k]);
+    if (jr === jb || jr === jl) continue;               // não mudou lá, ou está igual
+    if (jl === jb){ if (r[k] === undefined) delete l[k]; else l[k] = r[k]; mudou = true; }
+    else if (Array.isArray(l[k]) && Array.isArray(r[k])){ l[k] = fundirSubLista(l[k], r[k], Array.isArray(b[k]) ? b[k] : []); mudou = true; }
+  }
+  return mudou;
+}
+function substituirNoSitio(alvo, novo){ Object.keys(alvo).forEach(k=>{ if (!(k in novo)) delete alvo[k]; }); Object.assign(alvo, novo); }
+/* 3 vias: base (o que li) × local (o que tenho) × remoto (o que está agora no Drive). Altera "local" no próprio sítio
+   (os registos mantêm-se os mesmos objetos: uma OS aberta no ecrã nunca fica "solta" do que é gravado). */
 function fundirListas(local, remoto, base){
   const idOf = x=> (x && x.id!==undefined && x.id!==null) ? String(x.id) : null;
   const idx = new Map(); local.forEach((x,i)=>{ const id = idOf(x); if (id!==null) idx.set(id,i); });
@@ -1059,8 +1116,11 @@ function fundirListas(local, remoto, base){
   for (const r of remoto){
     const id = idOf(r); if (id===null) continue; remIds.add(id);
     const i = idx.get(id), b = base ? base.get(id) : undefined;
-    if (i === undefined){ if (b === undefined){ local.push(r); novos++; } }              // novo noutro dispositivo
-    else if (b !== undefined && JSON.stringify(local[i]) === b && JSON.stringify(r) !== b){ local[i] = r; atualiz++; }   // só mudou lá
+    if (i === undefined){ if (b === undefined){ local.push(r); novos++; } continue; }     // novo noutro dispositivo
+    if (b === undefined || JSON.stringify(r) === b) continue;                              // não mudou lá
+    if (JSON.stringify(local[i]) === b){ substituirNoSitio(local[i], r); atualiz++; }      // só mudou lá
+    else if (fundirRegisto(local[i], r, JSON.parse(b))) atualiz++; else continue;          // mudou nos dois
+    if (local === DB.ordens && osAberta(local[i])){ const o = local[i]; setTimeout(()=>{ if (osAberta(o)) renderMateriaisRows(o); }, 0); }
   }
   if (base){
     for (let i=local.length-1;i>=0;i--){
@@ -1077,7 +1137,15 @@ async function aplicarAtualizacoesRemotas(){
   for (const [fn, key] of Object.entries(FICHEIRO_PARA_DB)){
     const b = FILE_BASE[fn]; if (!b || !b.alterado) continue;
     b.alterado = false;
-    DB[key] = await readJSON(dados, fn, DB[key]);
+    const antes = b.map, vazio = [];
+    const f = _filaGravar[fn] || (_filaGravar[fn] = {cauda: Promise.resolve(), espera: null});
+    const tarefa = f.cauda.then(async ()=>{   // nunca ao mesmo tempo que uma gravação; junta em vez de substituir
+      const base = (FILE_BASE[fn]||{}).map || antes;
+      const v = await readJSON(dados, fn, vazio);
+      if (v === vazio) return;
+      if (Array.isArray(v) && Array.isArray(DB[key])) fundirListas(DB[key], JSON.parse(JSON.stringify(v)), base); else DB[key] = v;
+    });
+    f.cauda = tarefa.catch(()=>{}); await tarefa;
   }
   remotoPendente = false;
 }
@@ -4018,7 +4086,10 @@ async function sincronizarMaterialComCatalogo(m){
   toast('Novo material guardado no catálogo');
 }
 
+/* a OS "o" é a que está no ecrã? (depois de gravar, o utilizador pode já ter mudado de página) */
+function osAberta(o){ const h = location.hash.replace('#','').split('/'); return h[0]==='os' && Number(h[1])===Number(o.id) && !!document.getElementById('mat-rows'); }
 function renderMateriaisRows(o){
+  if (!osAberta(o)) return;
   const tbody = document.getElementById('mat-rows');
   const datalistId = 'dl-materiais-catalogo';
   if (!document.getElementById(datalistId)){
@@ -4056,9 +4127,10 @@ function renderMateriaisRows(o){
       const cat = DB.materiais.find(x=>x.codigo.toLowerCase()===e.target.value.trim().toLowerCase());
       o.materiais[i].codigo = e.target.value.trim();
       if (cat){
-        o.materiais[i].descricao = cat.descricao;
-        o.materiais[i].fornecedor = cat.fornecedor;
-        o.materiais[i].valor = cat.valorCobrado;
+        const lin = o.materiais[i];   // só preenche o que está vazio: nunca apaga o que foi escrito à mão
+        if (!String(lin.descricao||'').trim()) lin.descricao = cat.descricao;
+        if (!String(lin.fornecedor||'').trim()) lin.fornecedor = cat.fornecedor;
+        if (!numVal(lin.valor)) lin.valor = cat.valorCobrado;
       }
       await saveOrdens();
       await sincronizarMaterialComCatalogo(o.materiais[i]);
@@ -4153,14 +4225,17 @@ function recalcValorPagar(o){
   const novo = t ? String(t) : '';
   const mudou = String(o.valorPagar||'') !== novo;
   o.valorPagar = novo;
+  if (!osAberta(o)) return mudou;
   const el = document.getElementById('e-valorpagar'); if (el) el.value = novo;
   const em = document.getElementById('e-mat-total'); if (em) em.value = fmtMoney(t);
   return mudou;
 }
 function updateMatTotal(o){
   const total = totalMaterialOS(o);
-  document.getElementById('mat-total').textContent = fmtMoney(total);
-  const em = document.getElementById('e-mat-total'); if (em) em.value = fmtMoney(total);
+  if (osAberta(o)){
+    document.getElementById('mat-total').textContent = fmtMoney(total);
+    const em = document.getElementById('e-mat-total'); if (em) em.value = fmtMoney(total);
+  }
   if (recalcValorPagar(o)) saveOrdens().catch(e=>toast('Erro ao guardar: '+e.message, true));
 }
 
@@ -4395,7 +4470,7 @@ function atualizarFornecedoresResumo(){
   el.querySelectorAll('[data-del-doc-pagar]').forEach(b=>b.addEventListener('click', async ()=>{
     const doc = fornecedorDocById(b.dataset.delDocPagar);
     if (!doc) return;
-    if (!confirm(`Eliminar o documento "${doc.numeroDocumento||doc.fornecedor}"? Esta ação não pode ser desfeita.`)) return;
+    if (!confirm(`Eliminar o documento "${doc.numeroDocumento||doc.fornecedor}"? Os materiais que ele pôs nas OS também saem das OS. Esta ação não pode ser desfeita.`)) return;
     DB.fornecedorDocs = DB.fornecedorDocs.filter(x=>x.id!==doc.id);
     await saveFornecedorDocs();
     let osTocadas = false;
@@ -5199,7 +5274,7 @@ function subtotalClienteFornecedorDoc(doc){
   return (doc.itens||[]).reduce((s,i)=> s + (parseFloat(i.valorCliente)||0), 0);
 }
 function totalClienteFornecedorDoc(doc){
-  return subtotalClienteFornecedorDoc(doc) * ivaClienteFator();
+  return subtotalClienteFornecedorDoc(doc) * (1 + TAXA_IVA);   // material: o IVA pago ao fornecedor passa para o cliente
 }
 function lucroFornecedorDoc(doc){
   return totalClienteFornecedorDoc(doc) - totalFornecedorDoc(doc);
@@ -5284,7 +5359,7 @@ function abrirModalFornecedorDoc(id){
     <p class="hint" id="mfd-ia-status" style="margin-top:-8px;"></p>
 
     <h3 style="margin-top:18px;">Itens do Documento</h3>
-    <p class="hint" style="margin-top:-8px;">Para itens ligados a uma OS, o valor que entra na OS é o <b>Valor Cliente${ivaTaxa()?' + IVA ('+ivaTaxa()+'%)':' (sem IVA — isento, art. 53.º do CIVA)'}</b>; se o material já estiver lançado à mão nessa OS, não é duplicado — só é verificado o valor. A IA lê o nº de OS, "venda direta" ou "material interno" escritos à mão. "Valor Nosso" é o custo pago ao fornecedor. "Desc. %" é a margem/majoração aplicada sobre o Valor Nosso para calcular o Valor Cliente (podes ajustar o Valor Cliente à mão depois, se quiseres). Escolhe o "Destino" de cada linha: <b>Cliente</b> liga a uma Ordem de Serviço, <b>Consumível</b> lança automaticamente como despesa de Consumíveis, <b>Stock</b> soma automaticamente ao stock. É acrescentado automaticamente IVA a 23% sobre todos os totais.</p>
+    <p class="hint" style="margin-top:-8px;">Para itens ligados a uma OS, o valor que entra na OS é o <b>Valor Cliente + IVA (23%)</b> (o IVA do material é pago ao fornecedor e passa para o cliente; a mão de obra não leva IVA); se o material já estiver lançado à mão nessa OS, não é duplicado — só é verificado o valor. A IA lê o nº de OS, "venda direta" ou "material interno" escritos à mão. "Valor Nosso" é o custo pago ao fornecedor. "Desc. %" é a margem/majoração aplicada sobre o Valor Nosso para calcular o Valor Cliente (podes ajustar o Valor Cliente à mão depois, se quiseres). Escolhe o "Destino" de cada linha: <b>Cliente</b> liga a uma Ordem de Serviço, <b>Consumível</b> lança automaticamente como despesa de Consumíveis, <b>Stock</b> soma automaticamente ao stock. É acrescentado automaticamente IVA a 23% sobre todos os totais.</p>
     <div style="overflow-x:auto;">
     <table class="mat-table" style="min-width:760px;">
       <thead><tr><th style="width:70px;">Código</th><th>Descrição</th><th style="width:75px;">Valor Nosso (custo)</th><th style="width:65px;">Desc. %</th><th style="width:75px;">Valor Cliente</th><th style="width:110px;">Destino</th><th style="width:140px;">Ordem de Serviço</th><th></th></tr></thead>
@@ -5292,7 +5367,7 @@ function abrirModalFornecedorDoc(id){
       <tfoot>
         <tr class="mat-total-row"><td colspan="2" style="text-align:right;">Subtotal (Nosso / custo)</td><td id="mfd-subtotal">0,00 €</td><td colspan="4"></td></tr>
         <tr class="mat-total-row"><td colspan="2" style="text-align:right;">Total Nosso c/ IVA (23%)</td><td id="mfd-total">0,00 €</td><td colspan="4"></td></tr>
-        <tr class="mat-total-row"><td colspan="2" style="text-align:right;">Total Cliente${ivaTaxa()?' c/ IVA ('+ivaTaxa()+'%)':' (sem IVA)'}</td><td id="mfd-total-cliente">0,00 €</td><td colspan="4"></td></tr>
+        <tr class="mat-total-row"><td colspan="2" style="text-align:right;">Total Cliente c/ IVA (23%)</td><td id="mfd-total-cliente">0,00 €</td><td colspan="4"></td></tr>
       </tfoot>
     </table>
     </div>
@@ -5397,6 +5472,7 @@ function abrirModalFornecedorDoc(id){
     editavel.pago = document.getElementById('mfd-pago').value;
 
     let alvo = doc;
+    const itensAntes = doc ? (doc.itens||[]).map(i=>({...i})) : [];
     if (alvo){ Object.assign(alvo, editavel); } else { editavel.id = uid(); alvo = editavel; DB.fornecedorDocs.push(alvo); }
 
     const fotoFile = document.getElementById('mfd-foto').files[0];
@@ -5427,12 +5503,6 @@ function abrirModalFornecedorDoc(id){
 
     // associa cada item consoante o destino escolhido: Cliente (OS), Consumível (despesa) ou Stock
     const osTocadas = new Set();
-    DB.ordens.forEach(o=>{
-      if (!o.materiais) return;
-      const antes = o.materiais.length;
-      o.materiais = o.materiais.filter(m => m.fornecedorDocId !== alvo.id);
-      if (o.materiais.length !== antes) osTocadas.add(o.id);
-    });
     const despesasAntes = DB.despesas.length;
     DB.despesas = DB.despesas.filter(d => d.fornecedorDocId !== alvo.id || d.categoria !== 'Consumíveis');
     let mudouDespesas = DB.despesas.length !== despesasAntes;
@@ -5440,35 +5510,16 @@ function abrirModalFornecedorDoc(id){
     const comIva = !doc || doc.ivaCliente === true;   // docs novos: valor na OS = valor cliente + IVA; docs antigos mantêm o critério antigo
     alvo.ivaCliente = comIva;
     const alertasOS = [];
+    const planoOS = passarFaturaParaOS(alvo, itensAntes, comIva);
+    planoOS.tocadas.forEach(x=>osTocadas.add(x)); alertasOS.push(...planoOS.alertas);
+    if (planoOS.emFalta.length && confirm('Estes itens da fatura já tinham sido passados para a OS, mas já não estão lá (foram retirados à mão?):\n\n' + planoOS.emFalta.map(x=>'• OS '+x.os.id+' — '+(x.it.descricao||x.it.codigo)).join('\n') + '\n\nOK = voltar a pôr na OS\nCancelar = deixar como está')){
+      planoOS.emFalta.forEach(x=>{ x.os.materiais.push(x.linha); osTocadas.add(x.os.id); });
+    }
 
     for (const it of alvo.itens){
       const destino = it.destino || 'Cliente';
       if (destino === 'Cliente'){
-        if (!it.osId) continue;
-        const osAlvo = ordemById(it.osId);
-        if (!osAlvo) continue;
-        if (!osAlvo.materiais) osAlvo.materiais = [];
-        if (!(parseFloat(it.valorCliente)||0)) it.valorCliente = valorClienteDoItem(it);
-        const vCli = parseFloat(it.valorCliente)||0;
-        const valorLinha = comIva ? Math.round(vCli*ivaClienteFator()*100)/100 : vCli;
-        // já foi lançado à mão nesta OS? (mesmo código ou mesma descrição) → não duplica, só verifica o valor
-        const nk = x=>semAcentos(x).replace(/[^a-z0-9]/g,'');
-        const jaLancada = osAlvo.materiais.find(m=>!m.fornecedorDocId && ((nk(it.codigo) && nk(m.codigo)===nk(it.codigo)) || (nk(it.descricao) && nk(m.descricao)===nk(it.descricao))));
-        if (jaLancada){
-          it.osLinhaExistente = true;
-          const vOS = parseFloat(jaLancada.valor)||0;
-          if (Math.abs(vOS - valorLinha) > 0.05){
-            alertasOS.push({osId: osAlvo.id, desc: it.descricao||it.codigo||'item', valorOS: vOS, valorFatura: valorLinha});
-          }
-          continue;
-        }
-        it.osLinhaExistente = false;
-        osAlvo.materiais.push({
-          codigo: it.codigo, descricao: it.descricao, quant: 1,
-          fornecedor: alvo.fornecedor, valor: valorLinha,
-          fornecedorDocId: alvo.id
-        });
-        osTocadas.add(osAlvo.id);
+        continue;   // já tratado em passarFaturaParaOS
       } else if (destino === 'Consumivel'){
         DB.despesas.push({
           id: uid(), data: alvo.data || todayISO(), categoria: 'Consumíveis',
@@ -5528,6 +5579,69 @@ function abrirModalFornecedorDoc(id){
     await saveFornecedorDocs();
     closeModal(); toast('Documento eliminado'); router();
   });
+}
+
+/* Passa os itens de uma fatura de fornecedor para as OS SEM apagar nada que tenha sido posto ou alterado à mão.
+   - linha que já lá está: mantém-se; o valor só é atualizado se ainda for o que a fatura lá pôs
+   - material lançado à mão (mesmo código/descrição): não duplica, só avisa se o valor for diferente
+   - só sai da OS a linha de um item que foi retirado da fatura ou mudou de OS/destino */
+function passarFaturaParaOS(doc, itensAntes, comIva){
+  const nk = x=>semAcentos(x).replace(/[^a-z0-9]/g,'');
+  const mesmo = (a,b)=> (nk(a.codigo) && nk(a.codigo)===nk(b.codigo)) || (nk(a.descricao) && nk(a.descricao)===nk(b.descricao));
+  const igual = (a,b)=> nk(a.codigo)===nk(b.codigo) && nk(a.descricao)===nk(b.descricao);
+  const r2 = v=>Math.round(v*100)/100, perto = (a,b)=>Math.abs(a-b) <= 0.05;
+  const valorLinha = it=>r2((parseFloat(it.valorCliente)||0) * (comIva ? 1+TAXA_IVA : 1));
+  const paraOS = it=>(it.destino||'Cliente')==='Cliente' && it.osId && ordemById(it.osId);
+  const tocadas = new Set(), alertas = [], emFalta = [];
+  const linhas = [];   // linhas que esta fatura já tem nas OS
+  DB.ordens.forEach(o=>(o.materiais||[]).forEach(m=>{ if (m.fornecedorDocId===doc.id) linhas.push({o, m, it:null}); }));
+  // que item (antes) corresponde a cada item (agora) e a cada linha
+  const livresAntes = itensAntes.slice(), anterior = new Map();
+  const tirar = (lista, f)=>{ const i = lista.findIndex(f); return i<0 ? null : lista.splice(i,1)[0]; };
+  for (const f of [(a,b)=>a.itemId && a.itemId===b.itemId, igual, mesmo])
+    doc.itens.forEach(it=>{ if (!anterior.has(it)){ const a = tirar(livresAntes, x=>f(x,it)); if (a) anterior.set(it,a); } });
+  doc.itens.forEach(it=>{ if (!it.itemId) it.itemId = (anterior.get(it)||{}).itemId || uid(); });
+  const procurar = (it, f)=>{ if (linhas.some(l=>l.it===it)) return; const l = linhas.find(l=>!l.it && f(l)); if (l) l.it = it; };
+  const osDe = it=>Number((anterior.get(it)||it).osId);
+  doc.itens.forEach(it=>procurar(it, l=>l.m.itemId && l.m.itemId===it.itemId));
+  for (const f of [igual, mesmo]) doc.itens.forEach(it=>{ const a = anterior.get(it)||it; procurar(it, l=>!l.m.itemId && l.o.id===osDe(it) && f(l.m,a)); });
+  // linhas de itens retirados da fatura: saem; linhas a que mudaram o nome à mão: ficam ligadas ao item que sobra nessa OS
+  linhas.filter(l=>!l.it).forEach(l=>{ l.retirada = !!tirar(livresAntes, a=>(a.itemId && a.itemId===l.m.itemId) || (Number(a.osId)===l.o.id && mesmo(a,l.m))); });
+  doc.itens.forEach(it=>{ if (paraOS(it) && anterior.has(it) && !it.osLinhaExistente) procurar(it, l=>!l.retirada && l.o.id===osDe(it)); });
+  const apagar = l=>{ l.o.materiais = l.o.materiais.filter(m=>m!==l.m); tocadas.add(l.o.id); };
+  linhas.filter(l=>!l.it && l.retirada).forEach(apagar);
+  const usadasMao = new Set();
+  for (const it of doc.itens){
+    const l = linhas.find(x=>x.it===it), os = paraOS(it);
+    if (!os){ if (l) apagar(l); continue; }
+    if (!os.materiais) os.materiais = [];
+    if (!(parseFloat(it.valorCliente)||0)) it.valorCliente = valorClienteDoItem(it);
+    const novo = valorLinha(it), desc = it.descricao||it.codigo||'item';
+    if (l){
+      if (l.o !== os){ apagar(l); os.materiais.push(l.m); tocadas.add(os.id); }   // mudou de OS: a linha vai tal como está
+      const a = anterior.get(it), vOS = numVal(l.m.valor);
+      const posto = l.m.valorFatura!==undefined ? l.m.valorFatura : (a ? valorLinha(a) : vOS);
+      const faturaMudou = !a || !perto(valorLinha(a), novo);
+      if (faturaMudou && !perto(vOS, novo)){
+        if (perto(vOS, posto)){ l.m.valor = novo; l.m.valorFatura = novo; tocadas.add(os.id); }
+        else alertas.push({osId: os.id, desc, valorOS: vOS, valorFatura: novo});   // valor alterado à mão: não se mexe
+      }
+      continue;
+    }
+    const mao = os.materiais.find(m=>!m.fornecedorDocId && !usadasMao.has(m) && mesmo(m,it));
+    if (mao){
+      usadasMao.add(mao); it.osLinhaExistente = true;
+      const vOS = numVal(mao.valor);
+      if (!perto(vOS, novo)) alertas.push({osId: os.id, desc, valorOS: vOS, valorFatura: novo});
+      continue;
+    }
+    const a = anterior.get(it), jaEstava = a && (a.destino||'Cliente')==='Cliente' && Number(a.osId)===os.id;
+    it.osLinhaExistente = false;
+    const linha = {codigo: it.codigo, descricao: it.descricao, quant: 1, fornecedor: doc.fornecedor, valor: novo, valorFatura: novo, fornecedorDocId: doc.id, itemId: it.itemId};
+    if (jaEstava) emFalta.push({os, it, linha});
+    else { os.materiais.push(linha); tocadas.add(os.id); }
+  }
+  return {tocadas, alertas, emFalta};
 }
 
 function mostrarAlertaDiscrepancias(lista){
